@@ -291,6 +291,17 @@ describe('la app', () => {
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     })
 
+    it('si empiezas lejos de la ruta, el mapa enseña la ruta y te sigue cuando llegas a ella', async () => {
+      const { walk } = await startWalking()
+      walk(at(-3.6, 40.43)) // a varios kilómetros (p. ej. en casa)
+      expect(screen.getByRole('status')).toHaveTextContent('Estás a 8,8 km de la ruta')
+      expect(screen.queryByText('Te has salido de la ruta')).toBeNull()
+      expect(mapProps.last).toMatchObject({ follow: false, far: true, navigating: true })
+      walk(at(-3.7030, 40.4152)) // ya en el camino
+      expect(screen.queryByText(/de la ruta/)).toBeNull()
+      expect(mapProps.last).toMatchObject({ follow: true, far: false })
+    })
+
     it('al llegar al destino termina la ruta y enseña el resumen con el tiempo que has tardado', async () => {
       const { user, walk } = await startWalking()
       const now = Date.now()

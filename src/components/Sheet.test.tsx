@@ -214,6 +214,19 @@ describe('panel inferior', () => {
     expect(screen.getByText(t.es.offRoute)).toBeInTheDocument()
   })
 
+  it('lejos de la ruta dice a cuánto estás; ofrece recalcular solo si no es demasiado lejos', async () => {
+    const onReroute = vi.fn()
+    setup({ following: true, far: 9800, onReroute })
+    expect(screen.getByRole('status')).toHaveTextContent('Estás a 9,8 km de la ruta')
+    expect(screen.getByText(t.es.farHint)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t.es.reroute })).toBeNull()
+    cleanup()
+    setup({ following: true, far: 640, onReroute })
+    expect(screen.getByRole('status')).toHaveTextContent('Estás a 650 m de la ruta')
+    await userEvent.click(screen.getByRole('button', { name: t.es.reroute }))
+    expect(onReroute).toHaveBeenCalled()
+  })
+
   it('al llegar enseña el resumen y se cierra', async () => {
     const onCloseArrived = vi.fn()
     setup({ arrived: { pct: 80, minutes: 14 }, onCloseArrived })

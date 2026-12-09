@@ -108,6 +108,8 @@ Petición del autor tras probarla: al pulsar «Empezar ruta», el punto debía c
 ## Navegación: salirse, llegar y 3D (9 dic. 2026)
 
 - **Salirse de la ruta:** a más de 40 m del camino en dos lecturas seguidas del GPS (una sola puede ser un salto). Las lecturas con más de 50 m de error no cuentan. El panel avisa «Te has salido de la ruta» con «Recalcular desde aquí», que calcula de nuevo desde tu posición sin dejar de seguirte. El mapa no se aleja para enseñar la ruta nueva.
+- **Lejos de la ruta** (a más de 300 m; p. ej. la buscas desde casa y pulsas «Empezar ruta»): visto en el móvil el 9 dic. 2026, el mapa te seguía a ti y la ruta quedaba fuera, con el aviso «Te has salido». Ahora el mapa enseña la ruta y el panel dice «Estás a 9,1 km de la ruta». Cuando llegas a ella, vuelve a seguirte solo. Se ofrece recalcular desde donde estás hasta 3 km; más lejos sería otra ruta.
 - **Llegar:** a menos de 25 m del destino. Termina la ruta y el panel dice «Has llegado», con el tiempo real desde que pulsaste «Empezar ruta» y el % de sombra.
+- **Sombra con el mapa alejado:** la capa cubre solo la zona de la ruta y de lejos se veía como un cuadro oscuro. Se desvanece entre el zoom 14 y el 12.
 - **Pantalla encendida** durante la ruta (Screen Wake Lock). Se pide otra vez al volver a la app y se suelta al terminar.
 - **Vista 3D opcional:** botón «3D» encima del de centrar; se recuerda. Edificios del mapa base (OpenMapTiles, `render_height`) levantados e inclinación de 55°. Al cambiar de vista se vuelve a encuadrar la ruta. Con el mapa inclinado, MapLibre encuadra como si fuera plano: la ruta se centra en la parte visible y se aleja 0,25 niveles de zoom.

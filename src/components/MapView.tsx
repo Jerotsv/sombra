@@ -52,6 +52,8 @@ interface Props {
   onDetach?: () => void
   /** Ruta empezada (aunque el mapa no te esté siguiendo porque lo has movido). */
   navigating?: boolean
+  /** Durante la ruta pero lejos de ella: se enseña la ruta en vez de seguirte. */
+  far?: boolean
   /** Hacia dónde miras, en grados (0 = norte). Durante la ruta, el haz apunta ahí y el mapa gira. */
   heading?: number | null
   /** Edificios en 3D y el mapa inclinado. */
@@ -59,6 +61,11 @@ interface Props {
 }
 
 const USER = '#5B8DB8'
+/**
+ * La capa de sombra cubre solo la zona de la ruta: con el mapa muy alejado se veía como un cuadro
+ * oscuro. Se desvanece al alejarse (zoom 14 → 12).
+ */
+export const SHADE_OPACITY = ['interpolate', ['linear'], ['zoom'], 12, 0, 14, 0.9] as unknown as number
 /** Cuánto se aleja el encuadre de la ruta con el mapa inclinado (niveles de zoom). */
 export const PITCH_ZOOM_OUT = 0.25
 
@@ -117,7 +124,7 @@ export function viewPadding(sheetHeight = 0, wide = typeof innerWidth !== 'undef
   return { top: 150, bottom: sheet + 30, left: 40, right: 72 } // a la derecha, el botón de centrar
 }
 
-export default function MapView({ result, from, to, user, bottomInset, follow, label, recenter = 0, onDetach, navigating = false, heading = null, threeD = false }: Props) {
+export default function MapView({ result, from, to, user, bottomInset, follow, label, recenter = 0, onDetach, navigating = false, far = false, heading = null, threeD = false }: Props) {
   const detach = useRef(onDetach)
   detach.current = onDetach
   const box = useRef<HTMLDivElement>(null)
@@ -154,7 +161,7 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       box.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
       const before = m.getStyle().layers.find((l) => l.type === 'symbol')?.id
       m.addSource('shade', { type: 'image', url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', coordinates: [[0, 0.0001], [0.0001, 0.0001], [0.0001, 0], [0, 0]] })
-      m.addLayer({ id: 'shade', type: 'raster', source: 'shade', paint: { 'raster-opacity': 0.9, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, before)
+      m.addLayer({ id: 'shade', type: 'raster', source: 'shade', paint: { 'raster-opacity': SHADE_OPACITY, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, before)
       // Los tejados quedan por encima de su propia sombra.
       m.addLayer({ id: 'building-top', type: 'fill', source: 'openmaptiles', 'source-layer': 'building', paint: { 'fill-color': c.block, 'fill-outline-color': c.blockLine } }, before)
       // Vista 3D (opcional): los edificios con su altura. Oculta hasta que se activa.
@@ -262,6 +269,12 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       else if (!result && from) m.easeTo({ center: from, zoom: 16, offset: centerOffset(inset.current), duration: 500 })
     }, () => {})
   }, [from, to, user, follow, heading, navigating]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Lejos de la ruta (la has buscado desde otro sitio): se enseña la ruta entera, con el norte arriba.
+  useEffect(() => {
+    if (!far || !result || !ready.current) return
+    ready.current.then((m) => fitRoute(m, result), () => {})
+  }, [far]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Al empezar la ruta, el punto pulsa una vez; al terminar, el mapa vuelve con el norte arriba.
   const wasNavigating = useRef(false)

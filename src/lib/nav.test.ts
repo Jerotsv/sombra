@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ARRIVED_M, OFF_ROUTE_M, distance, distanceToLines, navStep } from './nav'
+import { ARRIVED_M, FAR_M, OFF_ROUTE_M, distance, distanceToLines, navStep } from './nav'
 import type { LngLat } from './geo'
 
 // Una calle recta de oeste a este, de 200 m, en Madrid.
@@ -32,6 +32,16 @@ describe('navegación', () => {
     expect(first).toEqual({ state: 'on', misses: 1 })
     expect(navStep(off, 8, route, B, first.misses)).toEqual({ state: 'off', misses: 2 })
     // al volver al camino se olvida
+    expect(navStep(north(A, 5), 8, route, B, 2)).toEqual({ state: 'on', misses: 0 })
+  })
+
+  it('lejos de la ruta (p. ej. la has buscado desde casa) lo dice a la primera, con la distancia', () => {
+    const far = north(A, FAR_M + 700)
+    const step = navStep(far, 8, route, B, 0)
+    expect(step.state).toBe('far')
+    expect(step.away).toBeCloseTo(FAR_M + 700, -1)
+    // al acercarte, ya es solo «te has salido» y luego «en la ruta»
+    expect(navStep(north(A, FAR_M - 50), 8, route, B, 1).state).toBe('off')
     expect(navStep(north(A, 5), 8, route, B, 2)).toEqual({ state: 'on', misses: 0 })
   })
 

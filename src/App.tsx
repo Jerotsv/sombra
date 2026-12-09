@@ -48,6 +48,8 @@ export default function App() {
   const [heading, setHeading] = useState<number | null>(null)
   /** Te has salido de la ruta (aviso con «Recalcular desde aquí»). */
   const [offRoute, setOffRoute] = useState(false)
+  /** Lejos de la ruta (m): el mapa enseña la ruta en vez de seguirte. */
+  const [far, setFar] = useState<number | null>(null)
   /** Has llegado: resumen de la ruta hecha. */
   const [arrived, setArrived] = useState<{ pct: number; minutes: number } | null>(null)
   const startedAt = useRef(0)
@@ -108,7 +110,7 @@ export default function App() {
     return () => { alive = false }
   }, [from.mine]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!following) { setHeading(null); setOffRoute(false); misses.current = 0; return }
+    if (!following) { setHeading(null); setOffRoute(false); setFar(null); misses.current = 0; return }
     const stopAwake = keepAwake()
     let smooth: number | null = null
     let shown: number | null = null
@@ -133,7 +135,7 @@ export default function App() {
         const step = navStep(here, pos.coords.accuracy ?? null, [...r.segments.map((sg) => sg.coords)], dest, misses.current)
         misses.current = step.misses
         if (step.state === 'arrived') { setArrived({ pct: r.shadePct, minutes: Math.max(1, Math.round((Date.now() - startedAt.current) / 60000)) }); setFollowing(false) }
-        else setOffRoute(step.state === 'off')
+        else { setOffRoute(step.state === 'off'); setFar(step.state === 'far' ? step.away! : null) }
       }
       const g = gpsHeading(pos.coords)
       if (g !== null && Date.now() - compassAt > 3000) push(g)
@@ -168,6 +170,7 @@ export default function App() {
   // Recalcular desde donde estás, sin dejar de seguirte.
   const recalculate = () => {
     setOffRoute(false)
+    setFar(null)
     misses.current = 0
     if (from.mine) setReroute((n) => n + 1)
     else setFrom({ label: d.myLocation, p: null, mine: true })
@@ -185,7 +188,7 @@ export default function App() {
   return (
     <main className="fixed inset-0 overflow-hidden">
       <h1 className="sr-only">{d.title}: {d.subtitle}</h1>
-      <MapView result={result} from={fromP} to={toP} user={user} bottomInset={sheetH} follow={following && tracking} navigating={following} heading={heading} recenter={recenter} threeD={threeD} onDetach={() => setTracking(false)} label={lang === 'es' ? 'Mapa' : 'Map'} />
+      <MapView result={result} from={fromP} to={toP} user={user} bottomInset={sheetH} follow={following && tracking && far === null} far={far !== null} navigating={following} heading={heading} recenter={recenter} threeD={threeD} onDetach={() => setTracking(false)} label={lang === 'es' ? 'Mapa' : 'Map'} />
 
       <button
         aria-label={d.view3d}
@@ -282,6 +285,7 @@ export default function App() {
         onCustomTime={(v) => { setCustomTime(v); setTimeChoice('custom') }}
         onMode={setMode}
         offRoute={offRoute}
+        far={far}
         arrived={arrived}
         onReroute={recalculate}
         onCloseArrived={() => setArrived(null)}

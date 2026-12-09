@@ -188,6 +188,26 @@ describe('mapa', () => {
 })
 
 describe('encuadre de la ruta', () => {
+  it('durante la ruta, si estás lejos de ella, enseña la ruta entera en vez de seguirte', async () => {
+    const { rerender } = await renderMap({ result, navigating: true, follow: true })
+    await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
+    // mover el mapa con el dedo (deja de seguirte) no vuelve a encuadrar la ruta
+    rerender({ result, navigating: true, follow: false })
+    await new Promise((r) => setTimeout(r, 200))
+    const fits = maps[0].fitBounds.mock.calls.length
+    await new Promise((r) => setTimeout(r, 200))
+    expect(maps[0].fitBounds.mock.calls.length).toBe(fits)
+    // estar lejos, sí
+    rerender({ result, navigating: true, follow: false, far: true })
+    await waitFor(() => expect(maps[0].fitBounds.mock.calls.length).toBeGreaterThan(fits))
+    expect(maps[0].fitBounds).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ bearing: 0 }))
+  })
+
+  it('la sombra se desvanece al alejar el mapa (no se ve un cuadro oscuro)', async () => {
+    const { SHADE_OPACITY } = await import('./MapView')
+    expect(SHADE_OPACITY).toEqual(['interpolate', ['linear'], ['zoom'], 12, 0, 14, 0.9])
+  })
+
   it('si el panel cambia de altura (crece con el resultado, o se pliega), vuelve a encuadrar la ruta entera', async () => {
     vi.stubGlobal('innerWidth', 390)
     const { rerender } = await renderMap({ result, bottomInset: 250 })

@@ -3,6 +3,7 @@ import type { Dict } from '../i18n'
 import type { RouteResult } from '../lib/engine'
 import { WALK_M_PER_MIN } from '../lib/engine'
 import type { Mode } from '../lib/route'
+import { REROUTE_MAX_M } from '../lib/nav'
 
 export type TimeChoice = 'now' | 'custom'
 
@@ -29,6 +30,8 @@ interface Props {
   onLang: () => void
   /** Durante la ruta: te has salido del camino. */
   offRoute?: boolean
+  /** Lejos de la ruta: a cuántos metros. */
+  far?: number | null
   /** Al llegar: resumen de la ruta. */
   arrived?: { pct: number; minutes: number } | null
   onReroute?: () => void
@@ -79,7 +82,7 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
         <span aria-hidden="true" className="h-1 w-10 rounded-full bg-slate-line" />
         {collapsed && (
           <span className="self-stretch py-1 text-left text-[17px] font-semibold text-on-slate">
-            {p.following && p.offRoute ? d.offRoute : result && p.hasDestination ? d.summary(result.shadePct, d.minutes(minutes(result.length))) : p.following ? d.following : d.emptyTitle}
+            {p.following && p.far ? d.farFromRoute(d.away(p.far)) : p.following && p.offRoute ? d.offRoute : result && p.hasDestination ? d.summary(result.shadePct, d.minutes(minutes(result.length))) : p.following ? d.following : d.emptyTitle}
           </span>
         )}
       </button>
@@ -92,7 +95,13 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
         </div>
       ) : p.following ? (
         <>
-          {p.offRoute ? (
+          {p.far ? (
+            <div role="status" className="flex flex-col gap-2 rounded-xl bg-slate-deep px-4 py-3">
+              <p className="text-[15px] font-semibold text-on-slate">{d.farFromRoute(d.away(p.far))}</p>
+              <p className="text-sm text-mist">{d.farHint}</p>
+              {p.far <= REROUTE_MAX_M && <button onClick={p.onReroute} disabled={p.loading} className="self-start rounded-lg bg-sun px-3 py-2 text-sm font-bold text-slate-deep disabled:opacity-60">{p.loading ? d.calculating : d.reroute}</button>}
+            </div>
+          ) : p.offRoute ? (
             <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-slate-deep px-4 py-3">
               <p className="text-[15px] font-semibold text-on-slate">{d.offRoute}</p>
               <button onClick={p.onReroute} disabled={p.loading} className="shrink-0 rounded-lg bg-sun px-3 py-2 text-sm font-bold text-slate-deep disabled:opacity-60">{p.loading ? d.calculating : d.reroute}</button>
