@@ -39,7 +39,7 @@ jobs:
         id: mes
         run: echo "mes=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Fuentes de datos (caché de un mes)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data-raw
           key: data-raw-${{ steps.mes.outputs.mes }}
