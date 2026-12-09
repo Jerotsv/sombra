@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { RouteRequest, RouteResult } from './lib/engine'
 
 // El mapa (WebGL) y el worker no existen en jsdom: se sustituyen por versiones simples.
+// Último estado que la app le pasó al mapa (para comprobar el seguimiento al andar).
+const mapProps = vi.hoisted(() => ({ last: null as null | { user: [number, number] | null; follow: boolean; from: [number, number] | null } }))
 vi.mock('./components/MapView', () => ({
-  default: (p: { label: string }) => <div aria-label={p.label} />,
+  default: (p: { label: string; user: [number, number] | null; follow: boolean; from: [number, number] | null }) => {
+    mapProps.last = p
+    return <div aria-label={p.label} />
+  },
   palette: () => ({ shade: [0, 0, 0, 0], casing: '#000', sun: '#ff0' }),
 }))
 const requestRoute = vi.fn<(req: RouteRequest) => Promise<RouteResult>>()
@@ -189,5 +194,31 @@ describe('la app', () => {
     await user.click(screen.getByRole('button', { name: 'Intercambiar origen y destino' }))
     expect(screen.getByRole('combobox', { name: 'Origen' })).toHaveValue('Retiro (Madrid)')
     expect(screen.getByRole('combobox', { name: 'Destino' })).toHaveValue('Atocha (Madrid)')
+  })
+
+  it('al empezar la ruta sigue tu posición: cada lectura del GPS mueve tu punto en el mapa', async () => {
+    geolocation(true)
+    let emit: PositionCallback = () => {}
+    let stopped = false
+    Object.assign(navigator.geolocation, {
+      watchPosition: (cb: PositionCallback) => { emit = cb; return 7 },
+      clearWatch: (id: number) => { if (id === 7) stopped = true },
+    })
+    render(<App />)
+    const user = await chooseDestination()
+    await user.click(await screen.findByRole('button', { name: 'Empezar ruta' }))
+    expect(mapProps.last?.follow).toBe(true)
+    const walk: [number, number][] = [[-3.7040, 40.4167], [-3.7045, 40.4165], [-3.7050, 40.4163]]
+    for (const [lng, lat] of walk) {
+      act(() => emit({ coords: { longitude: lng, latitude: lat } } as GeolocationPosition))
+      expect(mapProps.last?.user).toEqual([lng, lat])
+    }
+    // andar no recalcula la ruta
+    const calls = requestRoute.mock.calls.length
+    act(() => emit({ coords: { longitude: -3.706, latitude: 40.416 } } as GeolocationPosition))
+    expect(requestRoute.mock.calls.length).toBe(calls)
+    await user.click(screen.getByRole('button', { name: 'Terminar' }))
+    expect(mapProps.last?.follow).toBe(false)
+    expect(stopped).toBe(true)
   })
 })
