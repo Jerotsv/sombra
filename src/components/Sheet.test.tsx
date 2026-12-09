@@ -204,6 +204,26 @@ describe('panel inferior', () => {
     expect(p.onStop).toHaveBeenCalled()
   })
 
+  it('fuera de la ruta avisa y ofrece recalcular (también con el panel plegado)', async () => {
+    const onReroute = vi.fn()
+    setup({ following: true, offRoute: true, onReroute })
+    expect(screen.getByRole('alert')).toHaveTextContent(t.es.offRoute)
+    await userEvent.click(screen.getByRole('button', { name: t.es.reroute }))
+    expect(onReroute).toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: t.es.collapse }))
+    expect(screen.getByText(t.es.offRoute)).toBeInTheDocument()
+  })
+
+  it('al llegar enseña el resumen y se cierra', async () => {
+    const onCloseArrived = vi.fn()
+    setup({ arrived: { pct: 80, minutes: 14 }, onCloseArrived })
+    expect(screen.getByRole('status')).toHaveTextContent('Has llegado')
+    expect(screen.getByText('En 14 min, con un 80 % del camino a la sombra.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t.es.close }))
+    expect(onCloseArrived).toHaveBeenCalled()
+    expect(t.en.arrivedText(80, t.en.minutes(12))).toBe('In 12 min, with 80% of the way in the shade.')
+  })
+
   it('«Cómo funciona» abre la explicación', async () => {
     const p = setup()
     await userEvent.click(screen.getByRole('link', { name: t.es.how }))

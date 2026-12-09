@@ -6,6 +6,8 @@ import HowItWorks from './components/HowItWorks'
 import { initialLang, t, type Lang } from './i18n'
 import { requestRoute } from './lib/client'
 import { angleDiff, askCompass, gpsHeading, smoothHeading, watchCompass } from './lib/heading'
+import { navStep } from './lib/nav'
+import { keepAwake } from './lib/wakelock'
 import { madridIndex } from './lib/data'
 import type { RouteResult } from './lib/engine'
 import type { LngLat } from './lib/geo'
@@ -44,7 +46,19 @@ export default function App() {
   const [recenter, setRecenter] = useState(0)
   // Hacia dónde miras durante la ruta: brújula o, si no hay, la dirección en la que caminas.
   const [heading, setHeading] = useState<number | null>(null)
+  /** Te has salido de la ruta (aviso con «Recalcular desde aquí»). */
+  const [offRoute, setOffRoute] = useState(false)
+  /** Has llegado: resumen de la ruta hecha. */
+  const [arrived, setArrived] = useState<{ pct: number; minutes: number } | null>(null)
+  const startedAt = useRef(0)
+  /** Cambia al pulsar «Recalcular desde aquí». */
+  const [reroute, setReroute] = useState(0)
+  const misses = useRef(0)
+  const nav = useRef<{ result: RouteResult | null; to: LngLat | null }>({ result: null, to: null })
   const [centering, setCentering] = useState(false)
+  /** Vista 3D de los edificios (opcional; se recuerda). */
+  const [threeD, setThreeD] = useState(() => { try { return localStorage.getItem('sombra.3d') === '1' } catch { return false } })
+  useEffect(() => { try { localStorage.setItem('sombra.3d', threeD ? '1' : '0') } catch { /* */ } }, [threeD])
   /** Aviso pequeño junto al botón de centrar: no sustituye al resultado de la ruta. */
   const [toast, setToast] = useState<string | null>(null)
   useEffect(() => {
@@ -94,7 +108,8 @@ export default function App() {
     return () => { alive = false }
   }, [from.mine]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!following) { setHeading(null); return }
+    if (!following) { setHeading(null); setOffRoute(false); misses.current = 0; return }
+    const stopAwake = keepAwake()
     let smooth: number | null = null
     let shown: number | null = null
     let shownAt = 0
@@ -110,11 +125,20 @@ export default function App() {
     }
     const stopCompass = watchCompass((deg) => { compassAt = Date.now(); push(deg) })
     const id = navigator.geolocation.watchPosition((pos) => {
-      setUser([pos.coords.longitude, pos.coords.latitude])
+      const here: LngLat = [pos.coords.longitude, pos.coords.latitude]
+      setUser(here)
+      // ¿Sigues en el camino? ¿Has llegado?
+      const { result: r, to: dest } = nav.current
+      if (r && dest) {
+        const step = navStep(here, pos.coords.accuracy ?? null, [...r.segments.map((sg) => sg.coords)], dest, misses.current)
+        misses.current = step.misses
+        if (step.state === 'arrived') { setArrived({ pct: r.shadePct, minutes: Math.max(1, Math.round((Date.now() - startedAt.current) / 60000)) }); setFollowing(false) }
+        else setOffRoute(step.state === 'off')
+      }
       const g = gpsHeading(pos.coords)
       if (g !== null && Date.now() - compassAt > 3000) push(g)
     }, () => {}, { enableHighAccuracy: true })
-    return () => { stopCompass(); navigator.geolocation.clearWatch(id) }
+    return () => { stopCompass(); stopAwake(); navigator.geolocation.clearWatch(id) }
   }, [following])
 
   const time = useCallback((): number => {
@@ -125,6 +149,7 @@ export default function App() {
 
   const fromP = from.mine ? user : from.p
   const toP = to.p
+  nav.current = { result, to: toP }
 
   useEffect(() => {
     if (!fromP || !toP) { setResult(null); return }
@@ -138,7 +163,15 @@ export default function App() {
     try { localStorage.setItem('sombra.last', JSON.stringify({ from, to })) } catch { /* */ }
     return () => { alive = false }
     // La posición en vivo no recalcula la ruta: solo origen, destino, hora y modo.
-  }, [from.mine ? (fromP ? 'me' : null) : fromP?.join(), toP?.join(), time, mode]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [from.mine ? (fromP ? 'me' : null) : fromP?.join(), toP?.join(), time, mode, reroute]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Recalcular desde donde estás, sin dejar de seguirte.
+  const recalculate = () => {
+    setOffRoute(false)
+    misses.current = 0
+    if (from.mine) setReroute((n) => n + 1)
+    else setFrom({ label: d.myLocation, p: null, mine: true })
+  }
 
   const month = new Date(time()).getMonth()
   const showWinterHint = !!result && result.sunUp && (month <= 1 || month >= 10)
@@ -152,8 +185,18 @@ export default function App() {
   return (
     <main className="fixed inset-0 overflow-hidden">
       <h1 className="sr-only">{d.title}: {d.subtitle}</h1>
-      <MapView result={result} from={fromP} to={toP} user={user} bottomInset={sheetH} follow={following && tracking} navigating={following} heading={heading} recenter={recenter} onDetach={() => setTracking(false)} label={lang === 'es' ? 'Mapa' : 'Map'} />
+      <MapView result={result} from={fromP} to={toP} user={user} bottomInset={sheetH} follow={following && tracking} navigating={following} heading={heading} recenter={recenter} threeD={threeD} onDetach={() => setTracking(false)} label={lang === 'es' ? 'Mapa' : 'Map'} />
 
+      <button
+        aria-label={d.view3d}
+        title={d.view3d}
+        aria-pressed={threeD}
+        onClick={() => setThreeD((v) => !v)}
+        style={{ bottom: `calc(var(--sheet-h, 0px) + 114px)` }}
+        className={`absolute right-3 z-10 grid size-12 place-items-center rounded-full text-[15px] font-bold shadow-[0_4px_14px_rgba(34,48,59,.28)] transition-[bottom] duration-250 md:!bottom-[114px] ${threeD ? 'bg-ink text-paper' : 'bg-paper text-ink'}`}
+      >
+        3D
+      </button>
       <button
         aria-label={d.recenter}
         title={d.recenter}
@@ -180,7 +223,7 @@ export default function App() {
         </svg>
       </button>
       {toast && (
-        <p role="status" style={{ bottom: `calc(var(--sheet-h, 0px) + 112px)` }} className="absolute right-3 z-10 max-w-[280px] rounded-xl bg-paper px-4 py-3 text-sm text-ink shadow-[0_6px_18px_rgba(34,48,59,.25)] md:!bottom-32">
+        <p role="status" style={{ bottom: `calc(var(--sheet-h, 0px) + 172px)` }} className="absolute right-3 z-10 max-w-[280px] rounded-xl bg-paper px-4 py-3 text-sm text-ink shadow-[0_6px_18px_rgba(34,48,59,.25)] md:!bottom-[172px]">
           {toast}
         </p>
       )}
@@ -238,7 +281,11 @@ export default function App() {
         onTime={setTimeChoice}
         onCustomTime={(v) => { setCustomTime(v); setTimeChoice('custom') }}
         onMode={setMode}
-        onStart={() => { void askCompass(); setTracking(true); setFollowing(true) }}
+        offRoute={offRoute}
+        arrived={arrived}
+        onReroute={recalculate}
+        onCloseArrived={() => setArrived(null)}
+        onStart={() => { void askCompass(); setArrived(null); startedAt.current = Date.now(); setTracking(true); setFollowing(true) }}
         onStop={() => setFollowing(false)}
         onTryJuly={() => {
           const dt = new Date(time())

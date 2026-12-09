@@ -54,9 +54,13 @@ interface Props {
   navigating?: boolean
   /** Hacia dónde miras, en grados (0 = norte). Durante la ruta, el haz apunta ahí y el mapa gira. */
   heading?: number | null
+  /** Edificios en 3D y el mapa inclinado. */
+  threeD?: boolean
 }
 
 const USER = '#5B8DB8'
+/** Cuánto se aleja el encuadre de la ruta con el mapa inclinado (niveles de zoom). */
+export const PITCH_ZOOM_OUT = 0.25
 
 /** Haz de luz (cono que se difumina) apuntando hacia arriba; MapLibre lo gira con el rumbo. */
 function beamImage(): ImageData | null {
@@ -113,7 +117,7 @@ export function viewPadding(sheetHeight = 0, wide = typeof innerWidth !== 'undef
   return { top: 150, bottom: sheet + 30, left: 40, right: 72 } // a la derecha, el botón de centrar
 }
 
-export default function MapView({ result, from, to, user, bottomInset, follow, label, recenter = 0, onDetach, navigating = false, heading = null }: Props) {
+export default function MapView({ result, from, to, user, bottomInset, follow, label, recenter = 0, onDetach, navigating = false, heading = null, threeD = false }: Props) {
   const detach = useRef(onDetach)
   detach.current = onDetach
   const box = useRef<HTMLDivElement>(null)
@@ -153,6 +157,8 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       m.addLayer({ id: 'shade', type: 'raster', source: 'shade', paint: { 'raster-opacity': 0.9, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, before)
       // Los tejados quedan por encima de su propia sombra.
       m.addLayer({ id: 'building-top', type: 'fill', source: 'openmaptiles', 'source-layer': 'building', paint: { 'fill-color': c.block, 'fill-outline-color': c.blockLine } }, before)
+      // Vista 3D (opcional): los edificios con su altura. Oculta hasta que se activa.
+      m.addLayer({ id: 'building-3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14, layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': c.block, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': 0.85 } }, before)
       m.addSource('short', { type: 'geojson', data: empty })
       m.addLayer({ id: 'short', type: 'line', source: 'short', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.short, 'line-width': 4, 'line-dasharray': [0.2, 2] } }, before)
       m.addSource('route', { type: 'geojson', data: empty })
@@ -184,6 +190,16 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
     if (!all.length) return
     const b = all.reduce((bb, p) => bb.extend(p), new maplibregl.LngLatBounds(all[0], all[0]))
     // La vista de la ruta entera siempre con el norte arriba (durante la ruta el mapa gira).
+    // Con el mapa inclinado (3D), MapLibre encuadra como si fuera plano y lo de abajo se agranda
+    // y queda bajo el panel: se aleja un poco para compensarlo.
+    if ((m.getPitch?.() ?? 0) > 0 && m.cameraForBounds) {
+      const cam = m.cameraForBounds(b, { padding: viewPadding(inset.current), bearing: 0, maxZoom: 17 })
+      if (cam?.zoom !== undefined) {
+        // El centro de la ruta en el centro de la parte visible (entre el buscador y el panel).
+        m.easeTo({ center: b.getCenter(), zoom: cam.zoom - PITCH_ZOOM_OUT, bearing: 0, offset: centerOffset(inset.current), duration: 600 })
+        return
+      }
+    }
     m.fitBounds(b, { padding: viewPadding(inset.current), bearing: 0, duration: 600, maxZoom: 17 })
   }
 
@@ -223,7 +239,8 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
           img.updateImage({ url: overlayUrl.current, coordinates: result.overlay.corners })
           m.setLayoutProperty('shade', 'visibility', 'visible')
         } else m.setLayoutProperty('shade', 'visibility', 'none')
-        fitRoute(m, result)
+        // Si te está siguiendo (p. ej. al recalcular durante la ruta), no se aleja para enseñar la ruta entera.
+        if (!followRef.current) fitRoute(m, result)
       }
     }, () => {})
     return () => { cancelled = true }
@@ -278,6 +295,20 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       m.easeTo({ center: user, zoom: Math.max(m.getZoom?.() ?? 16, 16), ...(facing ? { bearing: heading } : {}), offset: followOffset(inset.current, facing), duration: 500 })
     }, () => {})
   }, [recenter]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Al abrir con la vista plana no se toca la cámara (no interrumpe el encuadre de la ruta).
+  const firstView = useRef(true)
+  useEffect(() => {
+    const skip = firstView.current && !threeD
+    firstView.current = false
+    if (!ready.current || skip) return
+    ready.current.then((m) => {
+      m.setLayoutProperty('building-3d', 'visibility', threeD ? 'visible' : 'none')
+      m.easeTo({ pitch: threeD ? 55 : 0, duration: reducedMotion() ? 0 : 600 })
+      // Al inclinar, la ruta se desplaza: se vuelve a encuadrar entera (salvo si te está siguiendo).
+      m.once('moveend', () => { if (result && !followRef.current) fitRoute(m, result) })
+    }, () => {})
+  }, [threeD]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     document.documentElement.style.setProperty('--sheet-h', `${bottomInset}px`)

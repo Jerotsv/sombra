@@ -6,7 +6,7 @@ import type { RouteRequest, RouteResult } from './lib/engine'
 
 // El mapa (WebGL) y el worker no existen en jsdom: se sustituyen por versiones simples.
 // Último estado que la app le pasó al mapa (para comprobar el seguimiento al andar).
-type MapProps = { user: [number, number] | null; follow: boolean; from: [number, number] | null; recenter: number; onDetach: () => void; navigating?: boolean; heading?: number | null }
+type MapProps = { user: [number, number] | null; follow: boolean; from: [number, number] | null; recenter: number; onDetach: () => void; navigating?: boolean; heading?: number | null; threeD?: boolean }
 const mapProps = vi.hoisted(() => ({ last: null as null | MapProps }))
 vi.mock('./components/MapView', () => ({
   default: (p: MapProps & { label: string }) => {
@@ -256,6 +256,84 @@ describe('la app', () => {
     expect(mapProps.last?.heading).toBeNull()
     act(() => emit({ coords: { longitude: -3.7041, latitude: 40.4166, heading: 200, speed: 1.4 } } as GeolocationPosition))
     expect(mapProps.last?.heading).toBe(200)
+  })
+
+  describe('durante la ruta', () => {
+    // Ruta en línea recta de tu posición (Sol) al destino que da el buscador.
+    const DEST: [number, number] = [-3.7, 40.41]
+    const line: RouteResult = { ...result, segments: [{ coords: [[-3.7038, 40.4168], DEST], shade: 1 }] }
+    const at = (lng: number, lat: number, accuracy = 8) => ({ coords: { longitude: lng, latitude: lat, accuracy, heading: null, speed: null } }) as GeolocationPosition
+
+    async function startWalking() {
+      geolocation(true)
+      let emit: PositionCallback = () => {}
+      Object.assign(navigator.geolocation, { watchPosition: (cb: PositionCallback) => { emit = cb; return 9 }, clearWatch: () => {} })
+      requestRoute.mockResolvedValue(line)
+      render(<App />)
+      const user = await chooseDestination()
+      await user.click(await screen.findByRole('button', { name: 'Empezar ruta' }))
+      return { user, walk: (p: GeolocationPosition) => act(() => emit(p)) }
+    }
+
+    it('si te sales de la ruta, avisa y recalcula desde donde estás sin dejar de seguirte', async () => {
+      const { user, walk } = await startWalking()
+      walk(at(-3.7030, 40.4152)) // en el camino
+      expect(screen.queryByRole('alert')).toBeNull()
+      walk(at(-3.7060, 40.4140)) // a unos 200 m: un salto suelto del GPS no basta
+      expect(screen.queryByRole('alert')).toBeNull()
+      walk(at(-3.7061, 40.4141))
+      expect(screen.getByRole('alert')).toHaveTextContent('Te has salido de la ruta')
+      const before = requestRoute.mock.calls.length
+      await user.click(screen.getByRole('button', { name: 'Recalcular desde aquí' }))
+      await waitFor(() => expect(requestRoute.mock.calls.length).toBe(before + 1))
+      expect(requestRoute.mock.calls.at(-1)![0].from).toEqual([-3.7061, 40.4141])
+      expect(mapProps.last?.follow).toBe(true)
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    })
+
+    it('al llegar al destino termina la ruta y enseña el resumen con el tiempo que has tardado', async () => {
+      const { user, walk } = await startWalking()
+      const now = Date.now()
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 17 * 60000) // 17 min después de empezar
+      walk(at(DEST[0], DEST[1] + 0.0001)) // a unos 11 m
+      clock.mockRestore()
+      expect(screen.getByText('Has llegado')).toBeInTheDocument()
+      expect(screen.getByText('En 17 min, con un 75 % del camino a la sombra.')).toBeInTheDocument()
+      expect(mapProps.last?.navigating).toBe(false)
+      await user.click(screen.getByRole('button', { name: 'Cerrar' }))
+      expect(screen.queryByText('Has llegado')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Empezar ruta' })).toBeInTheDocument()
+    })
+
+    it('mantiene la pantalla encendida mientras dura la ruta', async () => {
+      const release = vi.fn(async () => {})
+      const request = vi.fn(async () => ({ release }))
+      Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } })
+      try {
+        const { user } = await startWalking()
+        await waitFor(() => expect(request).toHaveBeenCalledWith('screen'))
+        await user.click(screen.getByRole('button', { name: 'Terminar' }))
+        await waitFor(() => expect(release).toHaveBeenCalled())
+      } finally {
+        Reflect.deleteProperty(navigator, 'wakeLock')
+      }
+    })
+  })
+
+  it('la vista 3D es opcional: un botón la activa y se recuerda para la próxima vez', async () => {
+    geolocation(true)
+    localStorage.removeItem('sombra.3d')
+    const { unmount } = render(<App />)
+    const btn = screen.getByRole('button', { name: 'Vista 3D de los edificios' })
+    expect(btn).toHaveAttribute('aria-pressed', 'false')
+    expect(mapProps.last?.threeD).toBe(false)
+    await userEvent.click(btn)
+    expect(btn).toHaveAttribute('aria-pressed', 'true')
+    expect(mapProps.last?.threeD).toBe(true)
+    unmount()
+    render(<App />)
+    expect(screen.getByRole('button', { name: 'Vista 3D de los edificios' })).toHaveAttribute('aria-pressed', 'true')
+    localStorage.removeItem('sombra.3d')
   })
 
   it('«Mi ubicación» dice dónde estás y el mapa lo marca', async () => {

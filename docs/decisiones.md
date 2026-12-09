@@ -89,7 +89,7 @@ Opciones en el lienzo https://claude.ai/artifact/KvijGNkuDkjyuUs6Pwx3pz (código
 - Si se cambia la hora o el modo mientras se descarga la zona, se espera a esa descarga en vez de pedirla otra vez (los servidores limitan las peticiones por persona).
 - El indicador dice «Datos estimados (beta)». Si el cálculo pasa de 5 s, el panel explica que fuera de Madrid puede tardar hasta un minuto.
 - **Fuentes de agua:** en Madrid salen del extracto de OSM y van en las teselas (2.588); fuera, de la misma consulta. Se marcan en el mapa desde el zoom 14 y el panel dice cuántas hay cerca de la ruta.
-- **Vista 3D:** aplazada.
+- **Vista 3D:** hecha más tarde como opción (ver «Navegación: salirse, llegar y 3D»).
 
 ## Capa de sombra (9 dic. 2026)
 
@@ -104,3 +104,10 @@ Petición del autor tras probarla: al pulsar «Empezar ruta», el punto debía c
 - **Orientación:** la brújula (Android, `deviceorientationabsolute`; iPhone, `webkitCompassHeading` con permiso, que se pide al pulsar «Empezar ruta»). Sin brújula, el rumbo del GPS cuando caminas a más de 0,7 m/s. Sin ninguno, el punto sin haz y el mapa sin girar.
 - **Suavizado:** se mezcla cada lectura con la anterior y el mapa solo se mueve si el giro pasa de 4°, como mucho cada 150 ms, para que no tiemble.
 - **Margen derecho** del encuadre en el móvil: 72 px, para que el botón de centrar no tape el destino.
+
+## Navegación: salirse, llegar y 3D (9 dic. 2026)
+
+- **Salirse de la ruta:** a más de 40 m del camino en dos lecturas seguidas del GPS (una sola puede ser un salto). Las lecturas con más de 50 m de error no cuentan. El panel avisa «Te has salido de la ruta» con «Recalcular desde aquí», que calcula de nuevo desde tu posición sin dejar de seguirte. El mapa no se aleja para enseñar la ruta nueva.
+- **Llegar:** a menos de 25 m del destino. Termina la ruta y el panel dice «Has llegado», con el tiempo real desde que pulsaste «Empezar ruta» y el % de sombra.
+- **Pantalla encendida** durante la ruta (Screen Wake Lock). Se pide otra vez al volver a la app y se suelta al terminar.
+- **Vista 3D opcional:** botón «3D» encima del de centrar; se recuerda. Edificios del mapa base (OpenMapTiles, `render_height`) levantados e inclinación de 55°. Al cambiar de vista se vuelve a encuadrar la ruta. Con el mapa inclinado, MapLibre encuadra como si fuera plano: la ruta se centra en la parte visible y se aleja 0,25 niveles de zoom.

@@ -27,6 +27,12 @@ interface Props {
   onTryJuly: () => void
   onHow: () => void
   onLang: () => void
+  /** Durante la ruta: te has salido del camino. */
+  offRoute?: boolean
+  /** Al llegar: resumen de la ruta. */
+  arrived?: { pct: number; minutes: number } | null
+  onReroute?: () => void
+  onCloseArrived?: () => void
 }
 
 const minutes = (m: number) => Math.max(1, Math.round(m / WALK_M_PER_MIN))
@@ -73,14 +79,27 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
         <span aria-hidden="true" className="h-1 w-10 rounded-full bg-slate-line" />
         {collapsed && (
           <span className="self-stretch py-1 text-left text-[17px] font-semibold text-on-slate">
-            {result && p.hasDestination ? d.summary(result.shadePct, d.minutes(minutes(result.length))) : p.following ? d.following : d.emptyTitle}
+            {p.following && p.offRoute ? d.offRoute : result && p.hasDestination ? d.summary(result.shadePct, d.minutes(minutes(result.length))) : p.following ? d.following : d.emptyTitle}
           </span>
         )}
       </button>
 
-      {collapsed ? null : p.following ? (
+      {collapsed ? null : p.arrived && !p.following ? (
+        <div role="status" className="flex flex-col gap-3">
+          <p className="text-2xl font-bold">{d.arrived}</p>
+          <p className="text-[15px] text-mist">{d.arrivedText(p.arrived.pct, d.minutes(p.arrived.minutes))}</p>
+          <button onClick={p.onCloseArrived} className="h-13 rounded-xl bg-sun text-[17px] font-bold text-slate-deep">{d.close}</button>
+        </div>
+      ) : p.following ? (
         <>
-          <p className="text-[15px] text-mist">{d.following}</p>
+          {p.offRoute ? (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-slate-deep px-4 py-3">
+              <p className="text-[15px] font-semibold text-on-slate">{d.offRoute}</p>
+              <button onClick={p.onReroute} disabled={p.loading} className="shrink-0 rounded-lg bg-sun px-3 py-2 text-sm font-bold text-slate-deep disabled:opacity-60">{p.loading ? d.calculating : d.reroute}</button>
+            </div>
+          ) : (
+            <p className="text-[15px] text-mist">{d.following}</p>
+          )}
           {result && <p className="text-3xl font-bold tracking-tight">{result.shadePct} % <span className="text-base font-medium text-mist">{d.shadeOfWay}</span></p>}
           <button onClick={p.onStop} className="h-13 rounded-xl bg-sun text-[17px] font-bold text-slate-deep">{d.stop}</button>
         </>

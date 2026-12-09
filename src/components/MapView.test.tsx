@@ -55,6 +55,7 @@ class FakeMap {
 class FakeBounds {
   constructor(public a: number[], public b: number[]) {}
   extend() { return this }
+  getCenter() { return { lng: (this.a[0] + this.b[0]) / 2, lat: (this.a[1] + this.b[1]) / 2 } }
 }
 
 vi.mock('maplibre-gl', () => ({
@@ -241,6 +242,49 @@ describe('posición de los créditos', () => {
       expect(lastEase().offset[1]).toBeGreaterThan(centerOffset(300)[1])
       const pts = maps[0].getSource('points')!.setData.mock.calls.at(-1)![0].features
       expect(pts.find((p: { properties: { k: string } }) => p.properties.k === 'user').properties.heading).toBe(90)
+    })
+
+    it('si llega una ruta nueva mientras te sigue (recalcular), no se aleja para enseñarla entera', async () => {
+      const { rerender } = await renderMap({ result })
+      await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalled())
+      rerender({ result, user: me, follow: true, navigating: true })
+      await waitFor(() => expect(lastEase()).toMatchObject({ center: me }))
+      const fits = maps[0].fitBounds.mock.calls.length
+      const drawn = maps[0].getSource('route')!.setData.mock.calls.length
+      rerender({ result: { ...result, length: 400 }, user: me, follow: true, navigating: true })
+      await waitFor(() => expect(maps[0].getSource('route')!.setData.mock.calls.length).toBeGreaterThan(drawn))
+      expect(maps[0].fitBounds.mock.calls.length).toBe(fits)
+    })
+
+    it('vista 3D: oculta al principio; al activarla, edificios con altura y mapa inclinado; al quitarla, plano', async () => {
+      const { rerender } = await renderMap({ result })
+      await waitFor(() => expect(maps[0]?.getLayer('building-3d')).toBeTruthy())
+      const layer = maps[0].getLayer('building-3d') as unknown as { type: string; layout: { visibility: string } }
+      expect(layer.type).toBe('fill-extrusion')
+      expect(layer.layout.visibility).toBe('none')
+      expect(maps[0].easeTo).not.toHaveBeenCalledWith(expect.objectContaining({ pitch: 0 })) // al abrir no toca la cámara
+      rerender({ result, threeD: true })
+      await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ pitch: 55 })))
+      expect(maps[0].setLayoutProperty).toHaveBeenCalledWith('building-3d', 'visibility', 'visible')
+      // al terminar de inclinarse, vuelve a encuadrar la ruta entera
+      const fits = maps[0].fitBounds.mock.calls.length
+      maps[0].emit('moveend')
+      expect(maps[0].fitBounds.mock.calls.length).toBe(fits + 1)
+      rerender({ result, threeD: false })
+      await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ pitch: 0 })))
+      expect(maps[0].setLayoutProperty).toHaveBeenLastCalledWith('building-3d', 'visibility', 'none')
+      const ids = maps[0].layers.map((l) => l.id)
+      expect(ids.indexOf('building-3d')).toBeLessThan(ids.indexOf('label')) // las etiquetas quedan encima
+    })
+
+    it('con el mapa inclinado, la ruta se centra en la parte visible y algo más lejos', async () => {
+      const { centerOffset, PITCH_ZOOM_OUT } = await import('./MapView')
+      const { rerender } = await renderMap()
+      await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
+      const m = maps[0]
+      Object.assign(m, { getPitch: () => 55, cameraForBounds: () => ({ zoom: 16 }) })
+      rerender({ result })
+      await waitFor(() => expect(m.easeTo).toHaveBeenCalledWith(expect.objectContaining({ zoom: 16 - PITCH_ZOOM_OUT, bearing: 0, offset: centerOffset(300) })))
     })
 
     it('sin brújula ni rumbo del GPS, no gira ni hay haz', async () => {
