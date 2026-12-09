@@ -85,7 +85,8 @@ Opciones en el lienzo https://claude.ai/artifact/KvijGNkuDkjyuUs6Pwx3pz (código
 - **OpenStreetMap en su lugar.** En España los edificios de OSM se importaron del Catastro, y muchos llevan el número de plantas. Una sola consulta a Overpass trae calles, edificios, árboles y fuentes: 1 km² del centro de Sevilla, unos 400 KB y 30 s. Allí había 2.900 edificios (un tercio con plantas) y 1.400 árboles.
 - **Altura:** la etiqueta `height`; si no, plantas × 3 m + 1 m. Si no hay ninguna de las dos, la mediana de los edificios medidos de la zona (con al menos 5) o una por el tipo: casa 7 m, garaje o caseta 3 m y el resto 10 m.
 - **Árboles:** altura de OSM o 8 m; copa por `diameter_crown` o con la misma fórmula que en Madrid.
-- **Servidores:** tres de Overpass por orden, cada uno con 75 s de espera como máximo. Una respuesta con aviso de error (se quedó sin tiempo) cuenta como fallo.
+- **Servidores:** cuatro de Overpass por orden (overpass-api.de, private.coffee, mail.ru y kumi; private.coffee y kumi comparten máquina), cada uno con 75 s de espera como máximo. Una respuesta con aviso de error o sin datos cuenta como fallo. Si fallan todos, se da una segunda vuelta tras 2,5 s; si vuelve a fallar, el panel dice que OpenStreetMap está saturado. En las pruebas del 9 dic. 2026, overpass-api.de tenía bloqueada la red de la oficina y private.coffee/kumi tenían la base de datos caída: solo respondía mail.ru.
+- Si se cambia la hora o el modo mientras se descarga la zona, se espera a esa descarga en vez de pedirla otra vez (los servidores limitan las peticiones por persona).
 - El indicador dice «Datos estimados (beta)». Si el cálculo pasa de 5 s, el panel explica que fuera de Madrid puede tardar hasta un minuto.
 - **Fuentes de agua:** en Madrid salen del extracto de OSM y van en las teselas (2.588); fuera, de la misma consulta. Se marcan en el mapa desde el zoom 14 y el panel dice cuántas hay cerca de la ruta.
 - **Vista 3D:** aplazada.

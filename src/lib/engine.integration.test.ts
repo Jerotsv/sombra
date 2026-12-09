@@ -30,7 +30,7 @@ function serve(ts: TileSet, overpass?: () => Response) {
   for (let i = -745; i <= -737; i++) for (let j = 8078; j <= 8088; j++) keys.add(`${i}_${j}`)
   const index = JSON.stringify({ ...JSON.parse(files['index.json']), tiles: [...keys] })
   const fetchMock = vi.fn(async (url: string) => {
-    if (url.includes('overpass') || url.includes('private.coffee')) return overpass ? overpass() : new Response('', { status: 502 })
+    if (url.includes('overpass')) return overpass ? overpass() : new Response('', { status: 502 })
     const name = url.split('/').pop()!
     if (name === 'index.json') return new Response(index)
     if (files[name]) return new Response(files[name])
@@ -123,6 +123,18 @@ describe('motor completo', () => {
     expect(r.quality).toBe('partial')
     expect(r.shadePct).toBeGreaterThan(80)
     expect(r.fountains).toEqual([[2.171, 41.3801]])
+  })
+
+  it('si se pide la misma zona mientras se descarga, solo se descarga una vez', async () => {
+    const W2: LngLat = [2.17, 41.38]
+    const E2: LngLat = [2.172, 41.38]
+    const fetchMock = serve(new TileSet(), () => new Response(JSON.stringify({ elements: [
+      { type: 'way', id: 1, nodes: [1, 2], tags: { highway: 'footway' }, geometry: [{ lon: W2[0], lat: W2[1] }, { lon: E2[0], lat: E2[1] }] },
+    ] })))
+    const { computeRoute } = await engine()
+    const req = { from: W2, to: E2, mode: 'balanced' as const }
+    await Promise.all([computeRoute({ ...req, time: NOON_JULY }, SHADE), computeRoute({ ...req, time: NOON_JULY + 3600e3 }, SHADE)])
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('overpass')).length).toBe(1)
   })
 
   it('sin calles cerca da el error «no-streets»', async () => {

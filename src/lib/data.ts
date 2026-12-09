@@ -75,7 +75,8 @@ export interface Way { nodes: LngLat[]; ids: (number | string)[]; kind: string }
 export interface OsmArea { ways: Way[]; buildings: RawBuilding[]; trees: RawTree[]; fountains: LngLat[]; measured: number }
 
 const WALKABLE = 'footway|pedestrian|path|living_street|residential|service|tertiary|tertiary_link|secondary|secondary_link|primary|primary_link|unclassified|steps|track|cycleway|corridor'
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+// Servidores públicos de Overpass, por orden. private.coffee y kumi comparten máquina; mail.ru va aparte.
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
 const WALK_RE = new RegExp(`^(${WALKABLE})$`)
 const BLOCKED = /^(no|private)$/
 const LOW = /^(house|detached|bungalow|semidetached_house|terrace|farm|cabin)$/
@@ -141,21 +142,32 @@ export function parseOsm(elements: El[]): OsmArea {
   return { ways, buildings, trees, fountains, measured: known.length }
 }
 
-export async function osmArea(bbox: BBox): Promise<OsmArea> {
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * Pide la zona a Overpass. Los servidores públicos se saturan a menudo (429, 502, 504):
+ * se prueban por orden y, si todos fallan, se da una segunda vuelta tras una pausa.
+ * Si aun así no hay respuesta, el error es «osm-busy» y la interfaz lo explica.
+ */
+export async function osmArea(bbox: BBox, { retryPause = 2500 }: { retryPause?: number } = {}): Promise<OsmArea> {
   const q = osmQuery(bbox)
-  let lastErr: unknown
-  for (const url of OVERPASS) {
-    try {
-      const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(75000) : undefined
-      const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal })
-      if (!res.ok) throw new Error(`Overpass ${res.status}`)
-      const json = await res.json()
-      // Si el servidor se queda sin tiempo, responde con lo que tenga y un aviso: eso no vale.
-      if (typeof json.remark === 'string' && /error/i.test(json.remark)) throw new Error(json.remark)
-      return parseOsm(json.elements)
-    } catch (err) {
-      lastErr = err
+  for (let round = 0; round < 2; round++) {
+    if (round > 0) await pause(retryPause)
+    for (const url of OVERPASS) {
+      try {
+        const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(75000) : undefined
+        const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal })
+        if (!res.ok) throw new Error(`Overpass ${res.status}`)
+        const json = await res.json()
+        // Si el servidor se queda sin tiempo, responde con lo que tenga y un aviso: eso no vale.
+        if (typeof json.remark === 'string' && /error/i.test(json.remark)) throw new Error(json.remark)
+        // Un servidor que nos rechaza responde con {"error": ...} y sin datos.
+        if (!Array.isArray(json.elements)) throw new Error('Overpass sin datos')
+        return parseOsm(json.elements)
+      } catch {
+        // siguiente servidor
+      }
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error('No se pudieron cargar los datos de OpenStreetMap')
+  throw new Error('osm-busy')
 }

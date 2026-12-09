@@ -24,22 +24,31 @@ export interface RouteResult {
 export const WALK_M_PER_MIN = 80
 
 interface Area { key: string; bbox: BBox; ways: Way[]; buildings: RawBuilding[]; trees: RawTree[]; fountains: LngLat[]; quality: Quality }
-let area: Area | null = null
+// Zonas ya cargadas (o cargándose): si se pide la misma mientras se descarga, se espera a esa descarga.
+const areas = new Map<string, Promise<Area>>()
 
-async function loadArea(bbox: BBox): Promise<Area> {
+function loadArea(bbox: BBox): Promise<Area> {
   const key = bbox.map((v) => v.toFixed(4)).join(',')
-  if (area && area.key === key) return area
+  let p = areas.get(key)
+  if (!p) {
+    p = fetchArea(key, bbox)
+    areas.set(key, p)
+    p.catch(() => areas.delete(key)) // si falla, el siguiente intento vuelve a pedirla
+    while (areas.size > 3) areas.delete(areas.keys().next().value!)
+  }
+  return p
+}
+
+async function fetchArea(key: string, bbox: BBox): Promise<Area> {
   const madrid = await madridFeatures(bbox)
   if (madrid.covered / madrid.total >= 0.6) {
     // Madrid: todo viene precalculado (Catastro, arbolado del Ayuntamiento y OpenStreetMap).
-    area = { key, bbox, ways: madrid.ways, buildings: madrid.buildings, trees: madrid.trees, fountains: madrid.fountains, quality: 'full' }
-    return area
+    return { key, bbox, ways: madrid.ways, buildings: madrid.buildings, trees: madrid.trees, fountains: madrid.fountains, quality: 'full' }
   }
   // Resto de España (beta): todo sale de OpenStreetMap en una sola consulta.
   const osm = await osmArea(bbox)
   const quality: Quality = osm.buildings.length === 0 ? 'none' : 'partial'
-  area = { key, bbox, ways: osm.ways, buildings: osm.buildings, trees: osm.trees, fountains: osm.fountains, quality }
-  return area
+  return { key, bbox, ways: osm.ways, buildings: osm.buildings, trees: osm.trees, fountains: osm.fountains, quality }
 }
 
 function buildGraph(ways: Way[], proj: LocalProjection, grid: ShadeGrid): Graph {

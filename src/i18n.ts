@@ -42,6 +42,7 @@ export const t = {
     errors: {
       'no-streets': 'No encontramos calles peatonales cerca de ese punto.',
       'no-route': 'No hay un camino a pie entre esos dos puntos.',
+      'osm-busy': 'Los servidores de OpenStreetMap están saturados y no pudimos descargar la zona. Inténtalo de nuevo en un minuto.',
       locationDenied: 'Sombra no tiene permiso para ver tu ubicación. Actívalo en los ajustes del navegador o escribe una dirección de origen.',
       locationUnavailable: 'Tu móvil no está dando la ubicación. Comprueba que la ubicación del teléfono está activada o escribe una dirección de origen.',
       recenterDenied: 'Sombra no tiene permiso para ver tu ubicación. Actívalo en los ajustes del navegador.',
@@ -98,6 +99,7 @@ export const t = {
     errors: {
       'no-streets': 'We could not find walkable streets near that point.',
       'no-route': 'There is no walking path between those two points.',
+      'osm-busy': 'The OpenStreetMap servers are busy and we could not download the area. Try again in a minute.',
       locationDenied: 'Sombra is not allowed to see your location. Allow it in your browser settings or type a starting address.',
       locationUnavailable: 'Your phone is not providing a location. Check that location is turned on or type a starting address.',
       recenterDenied: 'Sombra is not allowed to see your location. Allow it in your browser settings.',

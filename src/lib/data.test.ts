@@ -186,10 +186,23 @@ describe('fuera de Madrid: OpenStreetMap (Overpass)', () => {
     const fetchMock = serve(new TileSet(), {
       'overpass-api.de': () => new Response('busy', { status: 502 }),
       'private.coffee': () => new Response('<?xml version="1.0"?><osm/>'),
+      'mail.ru': () => new Response(JSON.stringify({ error: 'Your queries are banned' })),
       'kumi.systems': () => new Response('busy', { status: 504 }),
     })
     const { osmArea } = await load()
-    await expect(osmArea(around(2.17, 41.38))).rejects.toThrow()
-    expect(fetchMock).toHaveBeenCalledTimes(3)
+    await expect(osmArea(around(2.17, 41.38), { retryPause: 0 })).rejects.toThrow('osm-busy')
+    expect(fetchMock).toHaveBeenCalledTimes(8) // dos vueltas por los cuatro servidores
+  })
+
+  it('si todos están saturados, da una segunda vuelta tras una pausa', async () => {
+    let calls = 0
+    serve(new TileSet(), {
+      'overpass-api.de': () => (++calls > 1 ? new Response(JSON.stringify(overpassJson)) : new Response('busy', { status: 429 })),
+      'private.coffee': () => new Response('busy', { status: 429 }),
+      'mail.ru': () => new Response('busy', { status: 429 }),
+      'kumi.systems': () => new Response('busy', { status: 429 }),
+    })
+    const { osmArea } = await load()
+    expect((await osmArea(around(2.17, 41.38), { retryPause: 0 })).ways).toHaveLength(1)
   })
 })
