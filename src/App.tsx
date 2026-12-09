@@ -10,6 +10,7 @@ import type { RouteResult } from './lib/engine'
 import type { LngLat } from './lib/geo'
 import type { Mode } from './lib/route'
 import { locate, type LocateError } from './lib/locate'
+import { reversePlace } from './lib/geocode'
 
 interface Point { label: string; p: LngLat | null; mine?: boolean }
 
@@ -34,6 +35,8 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [locating, setLocating] = useState(false)
+  /** Dirección de «Mi ubicación», para que se vea dónde es. */
+  const [here, setHere] = useState<string | null>(null)
   const [following, setFollowing] = useState(false)
   const [how, setHow] = useState(() => location.hash === '#como-funciona')
   const [updated, setUpdated] = useState<string | null>(null)
@@ -60,9 +63,14 @@ export default function App() {
     if (!from.mine) return
     let alive = true
     setLocating(true)
+    setHere(null)
     setError(null)
     locate()
-      .then((p) => { if (alive) setUser(p) })
+      .then((p) => {
+        if (!alive) return
+        setUser(p)
+        reversePlace(p, lang).then((a) => { if (alive) setHere(a) })
+      })
       .catch((why: LocateError) => {
         if (!alive) return
         setFrom({ label: '', p: null })
@@ -127,7 +135,7 @@ export default function App() {
           <div className="relative rounded-xl bg-paper px-4 py-1 shadow-[0_6px_18px_rgba(52,73,90,.18)]">
             <PlaceInput
               label={d.from}
-              value={from.label}
+              value={from.mine && here ? `${d.myLocation} · ${here}` : from.label}
               placeholder={d.fromPlaceholder}
               lang={lang}
               dot={palette().casing}

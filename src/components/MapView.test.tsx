@@ -117,4 +117,11 @@ describe('mapa', () => {
     await renderMap()
     await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
   })
+
+  it('con solo el origen (o «Mi ubicación»), el mapa va a él', async () => {
+    await renderMap({ from: [-3.7035, 40.4169] })
+    await waitFor(() => expect(maps[0]?.easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [-3.7035, 40.4169] })))
+    const pts = maps[0].getSource('points')!.setData.mock.calls.at(-1)![0].features
+    expect(pts).toHaveLength(1)
+  })
 })

@@ -45,7 +45,7 @@ Registro de las decisiones de producto y técnicas tomadas antes de empezar (dic
 | Sol | SunCalc |
 | Sombras | Cuadrícula de 2 m propia (sin Turf.js): cada edificio (plantas × 3 m + 1) se barre en la dirección de la sombra y cada copa de árbol se pinta como un disco desplazado. Más rápido que operar con polígonos |
 | Ruta | Grafo propio de la red peatonal + A\*; coste = metros × penalización por sol. En un Web Worker |
-| Buscador | Photon (komoot), con espera entre pulsaciones. Nominatim prohíbe el autocompletado |
+| Buscador | Photon (komoot), con espera entre pulsaciones. Nominatim prohíbe el autocompletado, así que solo se usa de respaldo: cuando Photon tarda más de 2,5 s, falla o no encuentra nada (el 9 dic. 2026 Photon tardaba 17–32 s). Búsquedas recordadas para no repetirlas. También da la dirección de «Mi ubicación» (una consulta por ubicación) |
 | Datos de Madrid | GitHub Actions descarga y procesa Catastro y arbolado en cada publicación y una vez al mes; se sirven como teselas JSON de 0,005° (edificios, árboles y calles juntos; unos 86 MB en total). Más simple que FlatGeobuf y igual de rápido para áreas pequeñas |
 | Publicación | GitHub Pages con GitHub Actions |
 | Pruebas | Vitest |

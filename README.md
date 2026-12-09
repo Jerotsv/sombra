@@ -25,7 +25,7 @@ El cálculo va en un Web Worker para no bloquear la interfaz. La explicación co
 | Interfaz | React, TypeScript, Tailwind CSS v4, Vite |
 | Mapa | MapLibre GL con teselas de OpenFreeMap |
 | App instalable | vite-plugin-pwa |
-| Búsqueda de lugares | Photon (komoot) |
+| Búsqueda de lugares | Photon (komoot), con Nominatim de respaldo |
 | Datos y publicación | GitHub Actions y GitHub Pages |
 
 ## Desarrollo

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import PlaceInput from './PlaceInput'
-import type { Place } from '../lib/geocode'
+import { clearPlaceCache, type Place } from '../lib/geocode'
 
 const photon = {
   features: [
@@ -23,6 +23,8 @@ function mockPhoton() {
   vi.stubGlobal('fetch', f)
   return f
 }
+
+beforeEach(() => clearPlaceCache())
 
 describe('buscador de lugares', () => {
   it('es un combobox con nombre accesible', () => {
@@ -80,6 +82,34 @@ describe('buscador de lugares', () => {
     await screen.findAllByRole('option')
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('listbox')).toBeNull()
+    vi.unstubAllGlobals()
+  })
+
+  it('mientras busca lo dice, para que no parezca que no hace nada', async () => {
+    let answer: (r: Response) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { answer = r })))
+    render(<Harness onPick={vi.fn()} />)
+    await userEvent.type(screen.getByRole('combobox'), 'centro comercial')
+    expect(await screen.findByRole('status')).toHaveTextContent('Buscando…')
+    answer(new Response(JSON.stringify(photon)))
+    expect(await screen.findByRole('option', { name: /Puerta del Sol/ })).toBeInTheDocument()
+    expect(screen.queryByText('Buscando…')).toBeNull()
+    vi.unstubAllGlobals()
+  })
+
+  it('si no hay resultados, lo dice', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.includes('photon') ? { features: [] } : []))))
+    render(<Harness onPick={vi.fn()} />)
+    await userEvent.type(screen.getByRole('combobox'), 'zzzqqq')
+    expect(await screen.findByRole('status')).toHaveTextContent('No encontramos «zzzqqq»')
+    vi.unstubAllGlobals()
+  })
+
+  it('si el buscador no responde, lo dice', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
+    render(<Harness onPick={vi.fn()} />)
+    await userEvent.type(screen.getByRole('combobox'), 'Retiro')
+    expect(await screen.findByRole('status')).toHaveTextContent('El buscador no responde')
     vi.unstubAllGlobals()
   })
 })

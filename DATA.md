@@ -11,6 +11,7 @@
 | [OpenStreetMap](https://www.openstreetmap.org/copyright), extracto de Geofabrik para la Comunidad de Madrid | Calles y caminos peatonales | ODbL: «© colaboradores de OpenStreetMap» |
 | [OpenFreeMap](https://openfreemap.org) | Mapa base (teselas vectoriales) | © OpenMapTiles, datos de OpenStreetMap |
 | [Photon](https://photon.komoot.io) | Búsqueda de direcciones (en tiempo real) | Datos de OpenStreetMap |
+| [Nominatim](https://nominatim.org) | Búsqueda de respaldo si Photon tarda más de 2,5 s, y dirección de «Mi ubicación» | Datos de OpenStreetMap |
 
 Fuera de Madrid, las calles se piden en tiempo real a [Overpass](https://overpass-api.de) (OpenStreetMap). En esas zonas no hay datos de edificios, y la app lo indica con «Sin datos de edificios aquí».
 

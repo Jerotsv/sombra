@@ -139,6 +139,8 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       ;(m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: f })
       if (follow && user) m.easeTo({ center: user, zoom: 17, duration: 500 })
       else if (!result && to) m.easeTo({ center: to, zoom: 15, duration: 500 })
+      // Al elegir solo el origen (o «Mi ubicación»), el mapa va a él para que se vea dónde es.
+      else if (!result && from) m.easeTo({ center: from, zoom: 16, duration: 500 })
     }, () => {})
   }, [from, to, user, follow]) // eslint-disable-line react-hooks/exhaustive-deps
 

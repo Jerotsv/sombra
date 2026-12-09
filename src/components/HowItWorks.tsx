@@ -29,7 +29,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
       ] },
       { h: 'Privacidad', body: [
         'Tu ubicación solo se usa en tu dispositivo para calcular la ruta: no se guarda ni se envía a ningún servidor propio.',
-        'Para buscar direcciones se consulta Photon (komoot), y para descargar las calles de la zona, Overpass (OpenStreetMap). Estos servicios reciben el texto buscado o el área del mapa, no quién eres.',
+        'Para buscar direcciones se consulta Photon (komoot) y, si tarda, Nominatim (OpenStreetMap), que también da la dirección de «Mi ubicación». Para descargar las calles de la zona, Overpass (OpenStreetMap). Estos servicios reciben el texto buscado o el área del mapa, no quién eres.',
         'Las visitas se cuentan con GoatCounter: de forma anónima, sin cookies y sin guardar datos personales.',
       ] },
       { h: 'Accesibilidad', body: [
@@ -43,6 +43,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
       { name: 'Dirección General del Catastro', what: 'Edificios y número de plantas (INSPIRE)', license: '© Dirección General del Catastro', url: 'https://www.catastro.hacienda.gob.es' },
       { name: 'Ayuntamiento de Madrid', what: 'Inventario de arbolado', license: 'Fuente: Ayuntamiento de Madrid – datos.madrid.es (CC BY 4.0)', url: 'https://datos.madrid.es' },
       { name: 'Photon (komoot)', what: 'Búsqueda de direcciones', license: 'Datos de OpenStreetMap', url: 'https://photon.komoot.io' },
+      { name: 'Nominatim (OpenStreetMap)', what: 'Búsqueda de respaldo y dirección de «Mi ubicación»', license: 'Datos de OpenStreetMap', url: 'https://nominatim.org' },
     ],
     feedbackTitle: 'Sugerencias y errores',
     feedbackText: '¿Una ruta con sombra que no lo es, o una idea? Escríbenos a',
@@ -72,7 +73,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
       ] },
       { h: 'Privacy', body: [
         'Your location is only used on your device to calculate the route: it is not stored or sent to any server of ours.',
-        'Address search uses Photon (komoot), and street data comes from Overpass (OpenStreetMap). They receive the search text or the map area, not who you are.',
+        'Address search uses Photon (komoot) and, if it is slow, Nominatim (OpenStreetMap), which also gives the address of «My location». Street data comes from Overpass (OpenStreetMap). They receive the search text or the map area, not who you are.',
         'Visits are counted with GoatCounter: anonymously, without cookies and without storing personal data.',
       ] },
       { h: 'Accessibility', body: [
@@ -86,6 +87,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
       { name: 'Dirección General del Catastro', what: 'Buildings and floor counts (INSPIRE)', license: '© Dirección General del Catastro', url: 'https://www.catastro.hacienda.gob.es' },
       { name: 'Ayuntamiento de Madrid', what: 'Tree inventory', license: 'Source: Ayuntamiento de Madrid – datos.madrid.es (CC BY 4.0)', url: 'https://datos.madrid.es' },
       { name: 'Photon (komoot)', what: 'Address search', license: 'OpenStreetMap data', url: 'https://photon.komoot.io' },
+      { name: 'Nominatim (OpenStreetMap)', what: 'Backup search and the address of «My location»', license: 'OpenStreetMap data', url: 'https://nominatim.org' },
     ],
     feedbackTitle: 'Feedback and errors',
     feedbackText: 'A “shady” route that isn’t, or an idea? Write to',

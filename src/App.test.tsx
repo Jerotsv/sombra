@@ -19,6 +19,7 @@ vi.mock('./lib/client', () => ({ requestRoute: (req: RouteRequest) => requestRou
 vi.mock('./lib/data', () => ({ madridIndex: async () => ({ updated: '2026-12-09' }) }))
 vi.mock('./lib/geocode', () => ({
   searchPlaces: async (q: string) => [{ name: `${q} (Madrid)`, detail: 'Madrid', p: [-3.7, 40.41] }],
+  reversePlace: async () => 'Puerta del Sol, 12',
 }))
 
 import App from './App'
@@ -220,5 +221,12 @@ describe('la app', () => {
     await user.click(screen.getByRole('button', { name: 'Terminar' }))
     expect(mapProps.last?.follow).toBe(false)
     expect(stopped).toBe(true)
+  })
+
+  it('«Mi ubicación» dice dónde estás y el mapa lo marca', async () => {
+    geolocation(true)
+    render(<App />)
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Origen' })).toHaveValue('Mi ubicación · Puerta del Sol, 12'))
+    expect(mapProps.last?.from).toEqual([-3.7038, 40.4168])
   })
 })
