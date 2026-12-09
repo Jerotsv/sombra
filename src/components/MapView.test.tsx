@@ -23,9 +23,14 @@ class FakeMap {
     maps.push(this)
     setTimeout(() => { this.isLoaded = true; this.emit('load') }, 5)
   }
-  emit(ev: string) { for (const h of this.handlers.get(ev) ?? []) h(); this.handlers.delete(ev) }
+  emit(ev: string) {
+    for (const h of this.persistent.get(ev) ?? []) h()
+    for (const h of this.handlers.get(ev) ?? []) h()
+    this.handlers.delete(ev)
+  }
   once(ev: string, h: Handler) { this.handlers.set(ev, [...(this.handlers.get(ev) ?? []), h]); return this }
-  on(ev: string, h: Handler) { return this.once(ev, h) }
+  persistent = new Map<string, Handler[]>()
+  on(ev: string, h: Handler) { this.persistent.set(ev, [...(this.persistent.get(ev) ?? []), h]); return this }
   loaded() { return this.isLoaded }
   setStyle() { /* cambio por diferencias: no emite «style.load» */ }
   getStyle() { return { layers: this.layers } }
@@ -65,7 +70,7 @@ beforeEach(() => {
 
 async function renderMap(props: Partial<Parameters<typeof import('./MapView').default>[0]> = {}) {
   const { default: MapView } = await import('./MapView')
-  const base = { result: null, from: null, to: null, user: null, bottomInset: 300, follow: false, label: 'Mapa' }
+  const base = { result: null, from: null, to: null, user: null, bottomInset: 300, follow: false, label: 'Mapa', recenter: 0, onDetach: () => {} }
   const view = render(<MapView {...base} {...props} />)
   return { view, rerender: (p: typeof props) => view.rerender(<MapView {...base} {...p} />) }
 }
@@ -123,5 +128,21 @@ describe('mapa', () => {
     await waitFor(() => expect(maps[0]?.easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [-3.7035, 40.4169] })))
     const pts = maps[0].getSource('points')!.setData.mock.calls.at(-1)![0].features
     expect(pts).toHaveLength(1)
+  })
+
+  it('si mueves el mapa con el dedo, avisa para dejar de seguirte', async () => {
+    const onDetach = vi.fn()
+    await renderMap({ onDetach })
+    await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
+    maps[0].emit('dragstart')
+    expect(onDetach).toHaveBeenCalled()
+  })
+
+  it('al pulsar centrar, va a tu posición', async () => {
+    const { rerender } = await renderMap({ user: [-3.7, 40.41] })
+    await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
+    maps[0].easeTo.mockClear()
+    rerender({ user: [-3.7, 40.41], recenter: 1 })
+    await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [-3.7, 40.41] })))
   })
 })

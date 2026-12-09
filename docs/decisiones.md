@@ -71,3 +71,10 @@ Opciones en el lienzo https://claude.ai/artifact/KvijGNkuDkjyuUs6Pwx3pz (código
 - J–L: colores suaves.
 
 **Elegida (9 dic. 2026): J · Piedra y pizarra.** Ciudad al sol en piedra arenisca (#CBC2B4), edificios #E2DCD2, sombra en azul pizarra (#34495A), acento amarillo pálido (#E9C77B), papel #F4F1EC, tinta #22303B. Tipografía Figtree. Estructura estándar: mapa a pantalla completa y panel inferior en pizarra.
+
+## Interfaz (tras probarla en el móvil, 9 dic. 2026)
+
+- Arriba solo el buscador: sin el nombre «Sombra» ni el botón de idioma (el idioma se elige solo según el del móvil; el cambio está abajo, junto a «Cómo funciona», y desaparece durante la ruta).
+- Hora: «Ahora» o una fecha y hora concretas. Se quitaron «En 1 h» y «En 2 h» porque no aportaban.
+- La raya del panel lo pliega (tocar o deslizar) a una línea de resumen para ver el mapa entero.
+- Botón de centrar: durante la ruta, si mueves el mapa con el dedo deja de seguirte; centrar te devuelve y vuelve a seguirte. Sin ubicación, la vuelve a pedir.

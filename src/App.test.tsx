@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { RouteRequest, RouteResult } from './lib/engine'
 
 // El mapa (WebGL) y el worker no existen en jsdom: se sustituyen por versiones simples.
 // Último estado que la app le pasó al mapa (para comprobar el seguimiento al andar).
-const mapProps = vi.hoisted(() => ({ last: null as null | { user: [number, number] | null; follow: boolean; from: [number, number] | null } }))
+type MapProps = { user: [number, number] | null; follow: boolean; from: [number, number] | null; recenter: number; onDetach: () => void }
+const mapProps = vi.hoisted(() => ({ last: null as null | MapProps }))
 vi.mock('./components/MapView', () => ({
-  default: (p: { label: string; user: [number, number] | null; follow: boolean; from: [number, number] | null }) => {
+  default: (p: MapProps & { label: string }) => {
     mapProps.last = p
     return <div aria-label={p.label} />
   },
@@ -92,8 +93,8 @@ describe('la app', () => {
     await waitFor(() => expect(requestRoute).toHaveBeenCalledTimes(1))
     await user.click(screen.getByRole('button', { name: 'Máxima sombra' }))
     await waitFor(() => expect(requestRoute.mock.calls.at(-1)![0].mode).toBe('max'))
-    await user.click(screen.getByRole('button', { name: 'En 1 h' }))
-    await waitFor(() => expect(requestRoute.mock.calls.at(-1)![0].time - Date.now()).toBeGreaterThan(3500e3))
+    fireEvent.change(screen.getByLabelText('Elegir fecha y hora'), { target: { value: '2027-07-15T18:00' } })
+    await waitFor(() => expect(requestRoute.mock.calls.at(-1)![0].time).toBe(new Date('2027-07-15T18:00').getTime()))
   })
 
   it('si no hay permiso de ubicación, lo explica y deja escribir el origen', async () => {
@@ -228,5 +229,38 @@ describe('la app', () => {
     render(<App />)
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Origen' })).toHaveValue('Mi ubicación · Puerta del Sol, 12'))
     expect(mapProps.last?.from).toEqual([-3.7038, 40.4168])
+  })
+
+  it('arriba solo está el buscador: ni el nombre «Sombra» ni el botón de idioma', () => {
+    geolocation(true)
+    render(<App />)
+    const top = screen.getByRole('combobox', { name: 'Origen' }).closest('[data-top]') as HTMLElement
+    expect(top).not.toBeNull()
+    expect(within(top).queryByText('Sombra')).toBeNull()
+    expect(within(top).queryByRole('button', { name: 'English' })).toBeNull()
+  })
+
+  it('el botón de centrar te devuelve a tu posición, y durante la ruta vuelve a seguirte', async () => {
+    geolocation(true)
+    render(<App />)
+    const user = await chooseDestination()
+    await user.click(await screen.findByRole('button', { name: 'Empezar ruta' }))
+    expect(mapProps.last?.follow).toBe(true)
+    // mueves el mapa con el dedo: deja de seguirte para no quitarte la vista
+    act(() => mapProps.last!.onDetach())
+    expect(mapProps.last?.follow).toBe(false)
+    const before = mapProps.last!.recenter
+    await user.click(screen.getByRole('button', { name: 'Centrar en mi posición' }))
+    expect(mapProps.last?.recenter).toBe(before + 1)
+    expect(mapProps.last?.follow).toBe(true)
+  })
+
+  it('sin ubicación, el botón de centrar la vuelve a pedir', async () => {
+    const calls = geolocation({ precise: 3, approx: 3 })
+    render(<App />)
+    await screen.findByRole('alert')
+    const n = calls.length
+    await userEvent.click(screen.getByRole('button', { name: 'Centrar en mi posición' }))
+    await waitFor(() => expect(calls.length).toBeGreaterThan(n))
   })
 })

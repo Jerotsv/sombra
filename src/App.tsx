@@ -38,6 +38,9 @@ export default function App() {
   /** Dirección de «Mi ubicación», para que se vea dónde es. */
   const [here, setHere] = useState<string | null>(null)
   const [following, setFollowing] = useState(false)
+  /** Durante la ruta el mapa te sigue, salvo que lo muevas con el dedo; «Centrar» lo vuelve a activar. */
+  const [tracking, setTracking] = useState(true)
+  const [recenter, setRecenter] = useState(0)
   const [how, setHow] = useState(() => location.hash === '#como-funciona')
   const [updated, setUpdated] = useState<string | null>(null)
   const sheet = useRef<HTMLElement>(null)
@@ -87,8 +90,6 @@ export default function App() {
 
   const time = useCallback((): number => {
     const now = Date.now()
-    if (timeChoice === '1h') return now + 3600e3
-    if (timeChoice === '2h') return now + 7200e3
     if (timeChoice === 'custom') return new Date(customTime).getTime() || now
     return now
   }, [timeChoice, customTime])
@@ -122,16 +123,30 @@ export default function App() {
   return (
     <main className="fixed inset-0 overflow-hidden">
       <h1 className="sr-only">{d.title}: {d.subtitle}</h1>
-      <MapView result={result} from={fromP} to={toP} user={user} bottomInset={sheetH} follow={following} label={lang === 'es' ? 'Mapa' : 'Map'} />
+      <MapView result={result} from={fromP} to={toP} user={user} bottomInset={sheetH} follow={following && tracking} recenter={recenter} onDetach={() => setTracking(false)} label={lang === 'es' ? 'Mapa' : 'Map'} />
+
+      <button
+        aria-label={d.recenter}
+        title={d.recenter}
+        onClick={() => {
+          setTracking(true)
+          if (user) { setRecenter((n) => n + 1); return }
+          locate()
+            .then((p) => { setUser(p); setRecenter((n) => n + 1) })
+            .catch((why: LocateError) => setError(why === 'denied' ? d.errors.locationDenied : why === 'timeout' ? d.errors.locationTimeout : d.errors.locationUnavailable))
+        }}
+        style={{ bottom: `calc(var(--sheet-h, 0px) + 52px)` }}
+        className="absolute right-3 z-10 grid size-12 place-items-center rounded-full bg-paper text-ink shadow-[0_4px_14px_rgba(34,48,59,.28)] transition-[bottom] duration-250 md:!bottom-14"
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" fill={following && tracking ? 'currentColor' : 'none'} />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+          <circle cx="12" cy="12" r="8" />
+        </svg>
+      </button>
 
       {!following && (
-        <div className="absolute inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-10 mx-auto max-w-[480px] md:left-4 md:mx-0 md:w-[456px]">
-          <div className="flex items-center justify-between px-1 pb-2">
-            <p className="text-[22px] font-bold tracking-tight text-ink [text-shadow:0_1px_0_var(--color-stone)]">Sombra</p>
-            <button onClick={() => setLang(lang === 'es' ? 'en' : 'es')} lang={lang === 'es' ? 'en' : 'es'} className="h-9 rounded-[10px] bg-paper/90 px-3 text-sm font-semibold text-ink shadow-[0_2px_8px_rgba(52,73,90,.15)]">
-              {d.langSwitch}
-            </button>
-          </div>
+        <div data-top className="absolute inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-10 mx-auto max-w-[480px] md:left-4 md:mx-0 md:w-[456px]">
           <div className="relative rounded-xl bg-paper px-4 py-1 shadow-[0_6px_18px_rgba(52,73,90,.18)]">
             <PlaceInput
               label={d.from}
@@ -183,7 +198,7 @@ export default function App() {
         onTime={setTimeChoice}
         onCustomTime={(v) => { setCustomTime(v); setTimeChoice('custom') }}
         onMode={setMode}
-        onStart={() => { if (!from.mine) setFollowing(true); else setFollowing(true) }}
+        onStart={() => { setTracking(true); setFollowing(true) }}
         onStop={() => setFollowing(false)}
         onTryJuly={() => {
           const dt = new Date(time())
@@ -193,6 +208,7 @@ export default function App() {
           setTimeChoice('custom')
         }}
         onHow={() => openHow(true)}
+        onLang={() => setLang(lang === 'es' ? 'en' : 'es')}
       />
 
       {how && <HowItWorks lang={lang} updated={updated} onClose={() => openHow(false)} />}

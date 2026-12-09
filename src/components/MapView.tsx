@@ -46,11 +46,17 @@ interface Props {
   bottomInset: number
   follow: boolean
   label: string
+  /** Cambia cada vez que se pulsa «Centrar». */
+  recenter?: number
+  /** El usuario ha movido el mapa con el dedo. */
+  onDetach?: () => void
 }
 
 const empty = { type: 'FeatureCollection' as const, features: [] }
 
-export default function MapView({ result, from, to, user, bottomInset, follow, label }: Props) {
+export default function MapView({ result, from, to, user, bottomInset, follow, label, recenter = 0, onDetach }: Props) {
+  const detach = useRef(onDetach)
+  detach.current = onDetach
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   /** Se resuelve con el mapa ya cargado y con sus capas. Lo crea el primer efecto. */
@@ -78,6 +84,8 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       map.current = m
       if (import.meta.env.DEV) Object.assign(window, { __map: m })
       if (!m.loaded()) await new Promise<void>((r) => m.once('load', () => r()))
+      // Solo los gestos del usuario disparan «dragstart» (no easeTo ni fitBounds).
+      m.on('dragstart', () => detach.current?.())
       if (cancelled) throw new Error('cancelled')
       // La atribución empieza plegada (botón i) para no tapar el mapa en el móvil.
       box.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
@@ -143,6 +151,11 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       else if (!result && from) m.easeTo({ center: from, zoom: 16, duration: 500 })
     }, () => {})
   }, [from, to, user, follow]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!recenter || !ready.current) return
+    ready.current.then((m) => { if (user) m.easeTo({ center: user, zoom: Math.max(m.getZoom?.() ?? 16, 16), duration: 500 }) }, () => {})
+  }, [recenter]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     document.documentElement.style.setProperty('--sheet-h', `${bottomInset}px`)

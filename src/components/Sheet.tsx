@@ -1,10 +1,10 @@
-import { forwardRef } from 'react'
+import { forwardRef, useRef, useState } from 'react'
 import type { Dict } from '../i18n'
 import type { RouteResult } from '../lib/engine'
 import { WALK_M_PER_MIN } from '../lib/engine'
 import type { Mode } from '../lib/route'
 
-export type TimeChoice = 'now' | '1h' | '2h' | 'custom'
+export type TimeChoice = 'now' | 'custom'
 
 interface Props {
   d: Dict
@@ -26,6 +26,7 @@ interface Props {
   onStop: () => void
   onTryJuly: () => void
   onHow: () => void
+  onLang: () => void
 }
 
 const minutes = (m: number) => Math.max(1, Math.round(m / WALK_M_PER_MIN))
@@ -34,13 +35,41 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
   const { d, result } = p
   const chip = (on: boolean) =>
     `h-9 shrink-0 rounded-[10px] border-[1.5px] px-3 text-sm whitespace-nowrap transition-colors ${on ? 'border-sun bg-sun font-bold text-slate-deep' : 'border-slate-line font-medium text-on-slate'}`
+  const [collapsed, setCollapsed] = useState(false)
+  const dragFrom = useRef<number | null>(null)
+  const swiped = useRef(false)
   const sunMin = result ? Math.round(((100 - result.shortShadePct) / 100) * result.shortLength / WALK_M_PER_MIN - ((100 - result.shadePct) / 100) * result.length / WALK_M_PER_MIN) : 0
 
   return (
     <section ref={ref} aria-label={d.title} className="absolute inset-x-0 bottom-0 z-10 mx-auto flex max-w-[480px] flex-col gap-3 rounded-t-[22px] bg-slate px-5 pt-3 pb-[max(18px,env(safe-area-inset-bottom))] text-on-slate shadow-[0_-8px_24px_rgba(0,0,0,.18)] md:bottom-4 md:left-4 md:mx-0 md:rounded-[22px]">
-      <div aria-hidden="true" className="h-1 w-10 self-center rounded-full bg-slate-line" />
+      {/* La raya: tocarla o deslizarla pliega el panel para ver el mapa entero. */}
+      <button
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? d.expand : d.collapse}
+        onPointerDown={(e) => { dragFrom.current = e.clientY }}
+        onPointerUp={(e) => {
+          const dy = dragFrom.current === null ? 0 : e.clientY - dragFrom.current
+          dragFrom.current = null
+          swiped.current = Math.abs(dy) > 24
+          if (dy > 24) setCollapsed(true)
+          else if (dy < -24) setCollapsed(false)
+        }}
+        onClick={() => {
+          // Después de deslizar llega también un «click»: no debe deshacer el gesto.
+          if (swiped.current) swiped.current = false
+          else setCollapsed((c) => !c)
+        }}
+        className="-mx-5 -mt-3 flex touch-none flex-col items-center gap-2 px-5 pt-3 pb-1"
+      >
+        <span aria-hidden="true" className="h-1 w-10 rounded-full bg-slate-line" />
+        {collapsed && (
+          <span className="self-stretch py-1 text-left text-[17px] font-semibold text-on-slate">
+            {result && p.hasDestination ? d.summary(result.shadePct, d.minutes(minutes(result.length))) : p.following ? d.following : d.emptyTitle}
+          </span>
+        )}
+      </button>
 
-      {p.following ? (
+      {collapsed ? null : p.following ? (
         <>
           <p className="text-[15px] text-mist">{d.following}</p>
           {result && <p className="text-3xl font-bold tracking-tight">{result.shadePct} % <span className="text-base font-medium text-mist">{d.shadeOfWay}</span></p>}
@@ -50,8 +79,6 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
         <>
           <div className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none]">
             <button className={chip(p.timeChoice === 'now')} onClick={() => p.onTime('now')}>{d.now}</button>
-            <button className={chip(p.timeChoice === '1h')} onClick={() => p.onTime('1h')}>{d.in1h}</button>
-            <button className={chip(p.timeChoice === '2h')} onClick={() => p.onTime('2h')}>{d.in2h}</button>
             <label className={`${chip(p.timeChoice === 'custom')} relative flex items-center`}>
               <span className="sr-only">{d.pickTime}</span>
               <input
@@ -129,13 +156,16 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
         </>
       )}
 
-      <div className="flex items-center justify-between text-[13px] text-mist">
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className={`size-2 rounded-full ${result?.quality === 'full' ? 'bg-sun' : 'bg-mist'}`} />
-          {result ? d.quality[result.quality] : d.subtitle}
+      {!collapsed && <div className="flex items-center justify-between gap-3 text-[13px] text-mist">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${result?.quality === 'full' ? 'bg-sun' : 'bg-mist'}`} />
+          <span className="truncate">{result ? d.quality[result.quality] : d.subtitle}</span>
         </span>
-        <a href="#como-funciona" onClick={(e) => { e.preventDefault(); p.onHow() }} className="font-semibold text-on-slate">{d.how}</a>
-      </div>
+        <span className="flex shrink-0 items-center gap-4 whitespace-nowrap">
+          {!p.following && <button onClick={p.onLang} lang={d.langSwitch === 'English' ? 'en' : 'es'} className="font-semibold text-on-slate">{d.langSwitch}</button>}
+          <a href="#como-funciona" onClick={(e) => { e.preventDefault(); p.onHow() }} className="font-semibold text-on-slate">{d.how}</a>
+        </span>
+      </div>}
     </section>
   )
 })

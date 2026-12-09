@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Sheet from './Sheet'
 import { t } from '../i18n'
@@ -37,6 +37,7 @@ function setup(over: Partial<Parameters<typeof Sheet>[0]> = {}) {
     onStop: vi.fn(),
     onTryJuly: vi.fn(),
     onHow: vi.fn(),
+    onLang: vi.fn(),
     ...over,
   }
   render(<Sheet {...props} />)
@@ -89,10 +90,57 @@ describe('panel inferior', () => {
     expect(p.onMode).toHaveBeenCalledWith('max')
   })
 
-  it('los botones de hora llaman con su opción', async () => {
-    const p = setup()
-    await userEvent.click(screen.getByRole('button', { name: t.es.in2h }))
-    expect(p.onTime).toHaveBeenCalledWith('2h')
+  it('la hora es «Ahora» o una fecha y hora concretas (sin «En 1 h» ni «En 2 h»)', async () => {
+    const p = setup({ timeChoice: 'custom' })
+    expect(screen.queryByRole('button', { name: /En 1 h|En 2 h/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: t.es.now }))
+    expect(p.onTime).toHaveBeenCalledWith('now')
+  })
+
+  it('la raya de arriba pliega el panel para ver el mapa, y lo vuelve a abrir', async () => {
+    setup()
+    const handle = screen.getByRole('button', { name: t.es.collapse })
+    expect(handle).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(handle)
+    // plegado: queda una línea con el resumen; los controles se esconden
+    expect(screen.queryByRole('group', { name: t.es.modeGroup })).toBeNull()
+    expect(screen.queryByRole('button', { name: t.es.start })).toBeNull()
+    expect(screen.getByText('80 % a la sombra · 12 min')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t.es.expand }))
+    expect(screen.getByRole('group', { name: t.es.modeGroup })).toBeInTheDocument()
+  })
+
+  it('también se pliega deslizando la raya hacia abajo y se abre deslizando hacia arriba', () => {
+    setup()
+    const handle = screen.getByRole('button', { name: t.es.collapse })
+    // jsdom no tiene PointerEvent: se usa un MouseEvent con el mismo nombre, que React recibe igual.
+    const swipe = (el: HTMLElement, y0: number, y1: number) => {
+      fireEvent(el, new MouseEvent('pointerdown', { bubbles: true, clientY: y0 }))
+      fireEvent(el, new MouseEvent('pointerup', { bubbles: true, clientY: y1 }))
+      fireEvent.click(el)
+    }
+    swipe(handle, 500, 580)
+    const open = screen.getByRole('button', { name: t.es.expand })
+    swipe(open, 700, 620)
+    expect(screen.getByRole('group', { name: t.es.modeGroup })).toBeInTheDocument()
+  })
+
+  it('plegado sin ruta, invita a elegir destino', async () => {
+    setup({ hasDestination: false, result: null })
+    await userEvent.click(screen.getByRole('button', { name: t.es.collapse }))
+    expect(screen.getByText(t.es.emptyTitle)).toBeInTheDocument()
+  })
+
+  it('el cambio de idioma está abajo, junto a «Cómo funciona»', async () => {
+    const onLang = vi.fn()
+    setup({ onLang })
+    await userEvent.click(screen.getByRole('button', { name: 'English' }))
+    expect(onLang).toHaveBeenCalled()
+  })
+
+  it('al seguir la ruta no se ofrece cambiar de idioma', () => {
+    setup({ following: true, onLang: vi.fn() })
+    expect(screen.queryByRole('button', { name: 'English' })).toBeNull()
   })
 
   it('el selector de fecha tiene nombre accesible', () => {
