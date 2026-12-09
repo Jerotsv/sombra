@@ -18,6 +18,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
         'Sombra de los árboles. Cada árbol inventariado proyecta la sombra de su copa, estimada a partir de su altura y del grosor del tronco.',
         'Calles. Se revisa cada tramo de calle cada pocos metros y a ambos lados, porque se puede cambiar de acera. Así se obtiene qué parte del tramo va a la sombra.',
         'Ruta. Se busca el camino que menos penaliza el sol. En modo Equilibrada o Máxima sombra, la ruta nunca es más de un 30 % más larga que la más corta.',
+        'Hora de salida. Se repite el cálculo saliendo cada media hora, hasta 3 horas después. Si alguna hora da al menos 10 puntos más de sombra, se sugiere; en «Ver otras horas» se ven todas.',
       ]] },
       { h: 'Cobertura y calidad de los datos', body: [
         'El indicador del panel resume los datos de la zona de la ruta:',
@@ -65,6 +66,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
         'Tree shadows. Each surveyed tree casts the shadow of its crown, estimated from its height and trunk girth.',
         'Streets. Every stretch of street is checked every few metres on both sides, because you can switch pavements. That gives the share of each stretch in the shade.',
         'Route. We look for the path that penalises the sun the least. In Balanced or Most shade, the route is never more than 30% longer than the shortest.',
+        'Departure time. The calculation is repeated leaving every half hour, up to 3 hours later. If a time gives at least 10 points more shade, it is suggested; "See other times" shows them all.',
       ]] },
       { h: 'Coverage and data quality', body: [
         'The panel indicator sums up the data around the route:',

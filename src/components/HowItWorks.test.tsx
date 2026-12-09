@@ -22,6 +22,11 @@ describe('Cómo funciona', () => {
     expect(p?.textContent).toMatch(lang === 'es' ? /no sale de tu dispositivo|Tampoco sale/ : /never leaves your device/)
   })
 
+  it.each([['es', /Hora de salida.*cada media hora.*10 puntos/], ['en', /Departure time.*every half hour.*10 points/]] as const)('explica cómo se elige la hora de salida (%s)', (lang, re) => {
+    const { container } = render(<HowItWorks lang={lang} updated={null} onClose={vi.fn()} />)
+    expect(container.textContent).toMatch(re)
+  })
+
   it('las fuentes enlazan con https y se abren aparte', () => {
     render(<HowItWorks lang="es" updated={null} onClose={vi.fn()} />)
     const external = screen.getAllByRole('link').filter((a) => a.getAttribute('target') === '_blank')

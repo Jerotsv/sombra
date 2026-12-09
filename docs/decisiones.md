@@ -33,7 +33,9 @@ Registro de las decisiones de producto y técnicas tomadas antes de empezar (dic
 **v2 — Ampliación**
 - Resto de España en beta: calles, edificios, árboles y fuentes de OpenStreetMap en una sola consulta a Overpass (ver «v2: datos fuera de Madrid»).
 - Capa de fuentes de agua potable (OpenStreetMap, `amenity=drinking_water`; no las decorativas). Las zonas verdes ya se ven en el mapa base (parques en verde).
-- Vista 3D de edificios (lo primero que se aplaza si no da tiempo).
+- Vista 3D de edificios, opcional (ver «Navegación: salirse, llegar y 3D»).
+- Navegación: haz hacia donde miras, mapa que gira, aviso al salirte de la ruta, llegada y pantalla encendida.
+- «¿A qué hora salgo?» (ver su sección).
 - Recordar la última ruta. Sin modo sin conexión completo.
 
 ## Técnica
