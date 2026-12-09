@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+// MapLibre necesita WebGL, que jsdom no tiene: se sustituye por un mapa falso que registra lo que se le pide
+// y que, como el de verdad, solo avisa con «load» (no con «style.load» al cambiar de estilo por diferencias).
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, waitFor } from '@testing-library/react'
+import type { RouteResult } from '../lib/engine'
+
+type Handler = () => void
+const maps: FakeMap[] = []
+
+class FakeMap {
+  sources = new Map<string, { setData: ReturnType<typeof vi.fn>; updateImage: ReturnType<typeof vi.fn> }>()
+  layers: { id: string; type: string }[]
+  handlers = new Map<string, Handler[]>()
+  fitBounds = vi.fn()
+  easeTo = vi.fn()
+  remove = vi.fn()
+  setLayoutProperty = vi.fn()
+  isLoaded = false
+  constructor(public opts: { style: { layers: { id: string; type: string }[]; sources: Record<string, unknown> } }) {
+    this.layers = [...opts.style.layers]
+    for (const id of Object.keys(opts.style.sources)) this.addSource(id)
+    maps.push(this)
+    setTimeout(() => { this.isLoaded = true; this.emit('load') }, 5)
+  }
+  emit(ev: string) { for (const h of this.handlers.get(ev) ?? []) h(); this.handlers.delete(ev) }
+  once(ev: string, h: Handler) { this.handlers.set(ev, [...(this.handlers.get(ev) ?? []), h]); return this }
+  on(ev: string, h: Handler) { return this.once(ev, h) }
+  loaded() { return this.isLoaded }
+  setStyle() { /* cambio por diferencias: no emite «style.load» */ }
+  getStyle() { return { layers: this.layers } }
+  addControl() { return this }
+  addSource(id: string) { this.sources.set(id, { setData: vi.fn(), updateImage: vi.fn() }) }
+  getSource(id: string) { return this.sources.get(id) }
+  addLayer(l: { id: string; type: string }, before?: string) {
+    const i = before ? this.layers.findIndex((x) => x.id === before) : -1
+    if (i < 0) this.layers.push(l)
+    else this.layers.splice(i, 0, l)
+  }
+  getLayer(id: string) { return this.layers.find((l) => l.id === id) }
+}
+
+class FakeBounds {
+  constructor(public a: number[], public b: number[]) {}
+  extend() { return this }
+}
+
+vi.mock('maplibre-gl', () => ({
+  default: { Map: FakeMap, AttributionControl: class {}, LngLatBounds: FakeBounds },
+}))
+
+const STYLE = { version: 8, sources: { openmaptiles: { type: 'vector' } }, layers: [{ id: 'background', type: 'background' }, { id: 'building', type: 'fill' }, { id: 'label', type: 'symbol' }] }
+
+const result: RouteResult = {
+  segments: [{ coords: [[-3.7038, 40.4168], [-3.705, 40.416]], shade: 1 }, { coords: [[-3.705, 40.416], [-3.7074, 40.4155]], shade: 0 }],
+  shortest: [[-3.7038, 40.4168], [-3.7074, 40.4155]],
+  length: 320, shadePct: 60, shortLength: 300, shortShadePct: 40, sunUp: true, quality: 'full', overlay: null,
+}
+
+beforeEach(() => {
+  maps.length = 0
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(STYLE))))
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+})
+
+async function renderMap(props: Partial<Parameters<typeof import('./MapView').default>[0]> = {}) {
+  const { default: MapView } = await import('./MapView')
+  const base = { result: null, from: null, to: null, user: null, bottomInset: 300, follow: false, label: 'Mapa' }
+  const view = render(<MapView {...base} {...props} />)
+  return { view, rerender: (p: typeof props) => view.rerender(<MapView {...base} {...p} />) }
+}
+
+describe('mapa', () => {
+  it('crea el mapa ya con el estilo de piedra y pizarra', async () => {
+    await renderMap()
+    await waitFor(() => expect(maps).toHaveLength(1))
+    expect(maps[0].layers.map((l) => l.id)).toContain('building')
+  })
+
+  // Fallo real (9 dic. 2026): en la versión publicada la ruta no se dibujaba porque el mapa esperaba un aviso que no llegaba.
+  it('añade las capas de ruta, sombra y puntos cuando el mapa termina de cargar', async () => {
+    await renderMap()
+    await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
+    for (const id of ['shade', 'short', 'route-casing', 'route', 'points']) expect(maps[0].getLayer(id), id).toBeTruthy()
+    // la sombra va por debajo de las etiquetas
+    const ids = maps[0].layers.map((l) => l.id)
+    expect(ids.indexOf('shade')).toBeLessThan(ids.indexOf('label'))
+  })
+
+  it('dibuja la ruta por tramos (sol o sombra), la más corta y encuadra', async () => {
+    const { rerender } = await renderMap()
+    await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
+    rerender({ result })
+    const m = maps[0]
+    await waitFor(() => expect(m.fitBounds).toHaveBeenCalled())
+    const routeData = m.getSource('route')!.setData.mock.calls.at(-1)![0]
+    expect(routeData.features).toHaveLength(2)
+    expect(routeData.features.map((f: { properties: { shade: number } }) => f.properties.shade)).toEqual([1, 0])
+    expect(m.getSource('short')!.setData.mock.calls.at(-1)![0].geometry.coordinates).toEqual(result.shortest)
+  })
+
+  it('si la ruta llega antes de que cargue el mapa, se dibuja igualmente', async () => {
+    await renderMap({ result, from: [-3.7038, 40.4168], to: [-3.7074, 40.4155] })
+    await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalled())
+    expect(maps[0].getSource('points')!.setData.mock.calls.at(-1)![0].features).toHaveLength(2)
+  })
+
+  it('al seguir la ruta centra el mapa en tu posición', async () => {
+    const { rerender } = await renderMap({ result })
+    await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalled())
+    rerender({ result, user: [-3.704, 40.4165], follow: true })
+    await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [-3.704, 40.4165] })))
+  })
+
+  it('si no carga el estilo (sin conexión), el mapa se crea igual y no se rompe', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
+    await renderMap()
+    await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
+  })
+})

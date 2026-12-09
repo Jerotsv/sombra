@@ -53,26 +53,32 @@ const empty = { type: 'FeatureCollection' as const, features: [] }
 export default function MapView({ result, from, to, user, bottomInset, follow, label }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
-  const ready = useRef<Promise<void> | null>(null)
+  /** Se resuelve con el mapa ya cargado y con sus capas. Lo crea el primer efecto. */
+  const ready = useRef<Promise<maplibregl.Map> | null>(null)
   const overlayUrl = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!box.current) return
+    const container = box.current
+    if (!container) return
     const c = palette()
-    const m = new maplibregl.Map({
-      container: box.current,
-      style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': c.ground } }] },
-      center: MADRID,
-      zoom: 14,
-      attributionControl: false,
-    })
-    m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© Dirección General del Catastro · Ayuntamiento de Madrid' }), 'bottom-right')
-    map.current = m
-    if (import.meta.env.DEV) Object.assign(window, { __map: m })
+    let cancelled = false
+    // El estilo se descarga ANTES de crear el mapa y luego se espera a «load», que siempre llega.
+    // (Antes se creaba con un estilo provisional y se esperaba «style.load» tras setStyle: al cambiar
+    // el estilo por diferencias ese aviso no llegaba y la ruta no se dibujaba nunca.)
     ready.current = (async () => {
-      const style = restyle(await (await fetch(STYLE_URL)).json())
-      m.setStyle(style)
-      await new Promise<void>((r) => m.once('style.load', () => r()))
+      let style: StyleSpecification
+      try {
+        style = restyle(await (await fetch(STYLE_URL)).json())
+      } catch {
+        style = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': c.ground } }] }
+      }
+      if (cancelled) throw new Error('cancelled')
+      const m = new maplibregl.Map({ container, style, center: MADRID, zoom: 14, attributionControl: false })
+      m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© Dirección General del Catastro · Ayuntamiento de Madrid' }), 'bottom-right')
+      map.current = m
+      if (import.meta.env.DEV) Object.assign(window, { __map: m })
+      if (!m.loaded()) await new Promise<void>((r) => m.once('load', () => r()))
+      if (cancelled) throw new Error('cancelled')
       // La atribución empieza plegada (botón i) para no tapar el mapa en el móvil.
       box.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
       const before = m.getStyle().layers.find((l) => l.type === 'symbol')?.id
@@ -87,15 +93,16 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       m.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', ['>=', ['get', 'shade'], 0.5], c.route, c.sun], 'line-width': 6 } }, before)
       m.addSource('points', { type: 'geojson', data: empty })
       m.addLayer({ id: 'points', type: 'circle', source: 'points', paint: { 'circle-radius': ['match', ['get', 'k'], 'to', 10, 'user', 8, 8], 'circle-color': ['match', ['get', 'k'], 'to', c.sun, 'user', '#5B8DB8', c.casing], 'circle-stroke-color': c.route, 'circle-stroke-width': 3 } })
+      return m
     })()
-    return () => m.remove()
+    ready.current.catch(() => {})
+    return () => { cancelled = true; map.current?.remove(); map.current = null }
   }, [])
 
   useEffect(() => {
-    const m = map.current
-    if (!m || !ready.current) return
+    if (!ready.current) return
     let cancelled = false
-    ready.current.then(() => {
+    ready.current.then((m) => {
       if (cancelled) return
       const routeSrc = m.getSource('route') as GeoJSONSource
       const shortSrc = m.getSource('short') as GeoJSONSource
@@ -118,14 +125,13 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
           m.fitBounds(b, { padding: innerWidth >= 768 ? { top: 60, bottom: 60, left: 520, right: 60 } : { top: 150, bottom: (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-h')) || bottomInset) + 30, left: 40, right: 40 }, duration: 600, maxZoom: 17 })
         }
       }
-    })
+    }, () => {})
     return () => { cancelled = true }
   }, [result]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const m = map.current
-    if (!m || !ready.current) return
-    ready.current.then(() => {
+    if (!ready.current) return
+    ready.current.then((m) => {
       const f: Feature[] = []
       if (from) f.push({ type: 'Feature', properties: { k: 'from' }, geometry: { type: 'Point', coordinates: from } })
       if (to) f.push({ type: 'Feature', properties: { k: 'to' }, geometry: { type: 'Point', coordinates: to } })
@@ -133,7 +139,7 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       ;(m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: f })
       if (follow && user) m.easeTo({ center: user, zoom: 17, duration: 500 })
       else if (!result && to) m.easeTo({ center: to, zoom: 15, duration: 500 })
-    })
+    }, () => {})
   }, [from, to, user, follow]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
