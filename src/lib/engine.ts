@@ -3,7 +3,7 @@ import { bboxAround, LocalProjection, type BBox, type LngLat, type XY } from './
 import { sunAt } from './sun'
 import { ShadeGrid, castShadows, type Building, type Tree } from './shade'
 import { madridFeatures, walkableWays, type RawBuilding, type RawTree, type Way } from './data'
-import { routeFor, nearestNode, segmentShade, sideOffset, type Graph, type Mode, type Path } from './route'
+import { routeFor, nearestNode, mainNetwork, segmentShade, sideOffset, type Graph, type Mode, type Path } from './route'
 
 export interface RouteRequest { from: LngLat; to: LngLat; time: number; mode: Mode }
 export type Quality = 'full' | 'partial' | 'none'
@@ -99,8 +99,9 @@ export async function computeRoute(req: RouteRequest, shadeRgba: [number, number
     castShadows(grid, buildings, trees, sun.shadowDir, sun.shadowRatio)
   }
   const graph = buildGraph(a.ways, proj, grid)
-  const from = nearestNode(graph, proj.toXY(req.from))
-  const to = nearestNode(graph, proj.toXY(req.to))
+  const main = mainNetwork(graph)
+  const from = nearestNode(graph, proj.toXY(req.from), main)
+  const to = nearestNode(graph, proj.toXY(req.to), main)
   if (from < 0 || to < 0) throw new Error('no-streets')
   const r = routeFor(graph, from, to, req.mode)
   if (!r) throw new Error('no-route')

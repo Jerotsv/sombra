@@ -142,7 +142,7 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
 
   return (
     <div className="absolute inset-0">
-      <div ref={box} className="h-full w-full" role="region" aria-label={label} />
+      <div ref={box} className="h-full w-full" aria-label={label} />
     </div>
   )
 }

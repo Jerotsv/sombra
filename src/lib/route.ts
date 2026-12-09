@@ -46,11 +46,36 @@ export function segmentShade(grid: ShadeGrid, pts: XY[], offset: number, step = 
 
 export interface Path { nodes: number[]; length: number; shadeLen: number; pts: XY[]; segShade: { pts: XY[]; shade: number }[] }
 
-export function nearestNode(g: Graph, p: XY): number {
+/** Marca los nodos de la mayor red conectada: así no se empieza en un caminito aislado (un patio, un recinto). */
+export function mainNetwork(g: Graph): Uint8Array {
+  const comp = new Int32Array(g.xy.length).fill(-1)
+  let best = -1
+  let bestSize = 0
+  let c = 0
+  const stack: number[] = []
+  for (let s = 0; s < g.xy.length; s++) {
+    if (comp[s] !== -1 || g.adj[s].length === 0) continue
+    let size = 0
+    stack.push(s)
+    comp[s] = c
+    while (stack.length) {
+      const u = stack.pop()!
+      size++
+      for (const e of g.adj[u]) if (comp[e.to] === -1) { comp[e.to] = c; stack.push(e.to) }
+    }
+    if (size > bestSize) { bestSize = size; best = c }
+    c++
+  }
+  const mask = new Uint8Array(g.xy.length)
+  for (let i = 0; i < comp.length; i++) if (comp[i] === best) mask[i] = 1
+  return mask
+}
+
+export function nearestNode(g: Graph, p: XY, mask?: Uint8Array): number {
   let best = -1
   let bd = Infinity
   for (let i = 0; i < g.xy.length; i++) {
-    if (g.adj[i].length === 0) continue
+    if (g.adj[i].length === 0 || (mask && !mask[i])) continue
     const d = (g.xy[i][0] - p[0]) ** 2 + (g.xy[i][1] - p[1]) ** 2
     if (d < bd) { bd = d; best = i }
   }

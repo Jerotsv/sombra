@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ShadeGrid, castShadows } from './shade'
-import { astar, routeFor, segmentShade, type Graph } from './route'
+import { astar, mainNetwork, nearestNode, routeFor, segmentShade, type Graph } from './route'
 import { sunAt } from './sun'
 
 describe('sombras', () => {
@@ -60,5 +60,19 @@ describe('ruta', () => {
     expect(r.route.length).toBe(240)
     expect(r.route.shadeLen).toBe(240)
     expect(r.shortest.length).toBe(200)
+  })
+})
+
+describe('red principal', () => {
+  it('no engancha el origen a un camino aislado', () => {
+    const g: Graph = { xy: [[0, 0], [100, 0], [200, 0], [50, 5], [52, 5]], adj: [[], [], [], [], []] }
+    const link = (a: number, b: number) => {
+      const len = Math.hypot(g.xy[a][0] - g.xy[b][0], g.xy[a][1] - g.xy[b][1])
+      g.adj[a].push({ to: b, len, shade: 0, pts: [g.xy[a], g.xy[b]] })
+      g.adj[b].push({ to: a, len, shade: 0, pts: [g.xy[b], g.xy[a]] })
+    }
+    link(0, 1); link(1, 2); link(3, 4)
+    expect(nearestNode(g, [51, 5])).toBe(3)
+    expect(nearestNode(g, [51, 5], mainNetwork(g))).not.toBe(3)
   })
 })

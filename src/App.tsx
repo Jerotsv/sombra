@@ -153,7 +153,7 @@ export default function App() {
       <Sheet
         ref={sheet}
         d={d}
-        hasDestination={!!toP}
+        hasDestination={!!toP && !!fromP}
         timeChoice={timeChoice}
         customTime={customTime}
         mode={mode}
