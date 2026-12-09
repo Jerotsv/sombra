@@ -17,6 +17,8 @@ interface Props {
   error: string | null
   following: boolean
   showWinterHint: boolean
+  /** Buscando la ubicación del usuario. */
+  locating?: boolean
   onTime: (c: TimeChoice) => void
   onCustomTime: (v: string) => void
   onMode: (m: Mode) => void
@@ -76,6 +78,11 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
 
           {p.error ? (
             <p role="alert" className="py-2 text-[15px] text-on-slate">{p.error}</p>
+          ) : p.locating && !p.hasDestination ? (
+            <p aria-live="polite" className="flex items-center gap-3 py-4 text-[15px] text-mist">
+              <span className="size-4 animate-spin rounded-full border-2 border-sun border-t-transparent motion-reduce:animate-none" />
+              {d.locating}
+            </p>
           ) : !p.hasDestination ? (
             <div className="py-2">
               <p className="text-xl font-bold">{d.emptyTitle}</p>

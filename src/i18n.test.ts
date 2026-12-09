@@ -31,7 +31,7 @@ describe('textos ES/EN', () => {
   })
 
   it('hay un mensaje para cada error del motor', () => {
-    for (const code of ['no-streets', 'no-route', 'location', 'generic']) {
+    for (const code of ['no-streets', 'no-route', 'locationDenied', 'locationUnavailable', 'locationTimeout', 'generic']) {
       expect(t.es.errors).toHaveProperty(code)
       expect(t.en.errors).toHaveProperty(code)
     }

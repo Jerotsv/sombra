@@ -20,16 +20,29 @@ import App from './App'
 
 const result: RouteResult = { segments: [], shortest: [], length: 800, shadePct: 75, shortLength: 700, shortShadePct: 50, sunUp: true, quality: 'full', overlay: null }
 
-function geolocation(ok: boolean) {
+const HERE = { coords: { longitude: -3.7038, latitude: 40.4168 } } as GeolocationPosition
+const fail = (code: number) => ({ code, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }) as GeolocationPositionError
+
+/**
+ * Simula el GPS del móvil. ok: da la posición. Un número: falla con ese código (1 sin permiso, 2 sin ubicación, 3 tarda demasiado).
+ * precise / approx permiten que el modo preciso (GPS) y el aproximado (wifi, red) se comporten distinto, como en un móvil real.
+ */
+function geolocation(ok: boolean | { precise: true | number; approx: true | number }, delay = 0) {
+  const mode = ok === true ? { precise: true as const, approx: true as const } : ok === false ? { precise: 1, approx: 1 } : ok
+  const calls: PositionOptions[] = []
   Object.defineProperty(navigator, 'geolocation', {
     configurable: true,
     value: {
-      getCurrentPosition: (yes: PositionCallback, no: PositionErrorCallback) =>
-        ok ? yes({ coords: { longitude: -3.7038, latitude: 40.4168 } } as GeolocationPosition) : no({ code: 1 } as GeolocationPositionError),
+      getCurrentPosition: (yes: PositionCallback, no: PositionErrorCallback, opts: PositionOptions = {}) => {
+        calls.push(opts)
+        const r = opts.enableHighAccuracy ? mode.precise : mode.approx
+        setTimeout(() => (r === true ? yes(HERE) : no(fail(r))), delay)
+      },
       watchPosition: () => 1,
       clearWatch: () => {},
     },
   })
+  return calls
 }
 
 async function chooseDestination(text = 'Retiro') {
@@ -46,11 +59,11 @@ beforeEach(() => {
 })
 
 describe('la app', () => {
-  it('empieza en «Mi ubicación» y pide destino', () => {
+  it('empieza en «Mi ubicación» y pide destino', async () => {
     geolocation(true)
     render(<App />)
     expect(screen.getByRole('combobox', { name: 'Origen' })).toHaveValue('Mi ubicación')
-    expect(screen.getByText('Elige origen y destino')).toBeInTheDocument()
+    expect(await screen.findByText('Elige origen y destino')).toBeInTheDocument()
     expect(requestRoute).not.toHaveBeenCalled()
   })
 
@@ -80,8 +93,44 @@ describe('la app', () => {
   it('si no hay permiso de ubicación, lo explica y deja escribir el origen', async () => {
     geolocation(false)
     render(<App />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos obtener tu ubicación')
+    expect(await screen.findByRole('alert')).toHaveTextContent('no tiene permiso para ver tu ubicación')
     expect(screen.getByRole('combobox', { name: 'Origen' })).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Mi ubicación' })).toBeInTheDocument()
+  })
+
+  // Fallo real en el móvil (9 dic. 2026): con permiso dado, el GPS tardaba más del límite dentro de casa y la app se rendía.
+  it('si el GPS tarda demasiado, usa la ubicación aproximada en vez de rendirse', async () => {
+    const calls = geolocation({ precise: 3, approx: true })
+    render(<App />)
+    await chooseDestination()
+    await waitFor(() => expect(requestRoute).toHaveBeenCalled())
+    expect(requestRoute.mock.calls.at(-1)![0].from).toEqual([-3.7038, 40.4168])
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(calls[0].enableHighAccuracy).toBe(true)
+    expect(calls[0].timeout).toBeGreaterThanOrEqual(15000)
+  })
+
+  it('si la ubicación del móvil está apagada, lo dice', async () => {
+    geolocation({ precise: 2, approx: 2 })
+    render(<App />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Comprueba que la ubicación del teléfono está activada')
+  })
+
+  it('si tarda demasiado en todos los modos, propone reintentar', async () => {
+    const calls = geolocation({ precise: 3, approx: 3 })
+    render(<App />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('está tardando demasiado')
+    expect(calls).toHaveLength(2) // preciso y aproximado
+    await userEvent.click(screen.getByRole('button', { name: 'Mi ubicación' }))
+    await waitFor(() => expect(calls).toHaveLength(4)) // lo vuelve a intentar
+  })
+
+  it('mientras busca la ubicación lo indica, y al encontrarla quita cualquier aviso', async () => {
+    geolocation(true, 50)
+    render(<App />)
+    expect(screen.getByText('Buscando tu ubicación…')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Buscando tu ubicación…')).toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('traduce el error del motor a un mensaje claro', async () => {

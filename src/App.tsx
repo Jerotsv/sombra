@@ -9,6 +9,7 @@ import { madridIndex } from './lib/data'
 import type { RouteResult } from './lib/engine'
 import type { LngLat } from './lib/geo'
 import type { Mode } from './lib/route'
+import { locate, type LocateError } from './lib/locate'
 
 interface Point { label: string; p: LngLat | null; mine?: boolean }
 
@@ -32,6 +33,7 @@ export default function App() {
   const [result, setResult] = useState<RouteResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [locating, setLocating] = useState(false)
   const [following, setFollowing] = useState(false)
   const [how, setHow] = useState(() => location.hash === '#como-funciona')
   const [updated, setUpdated] = useState<string | null>(null)
@@ -55,12 +57,19 @@ export default function App() {
 
   // Ubicación: una vez para el origen; de forma continua mientras se sigue la ruta.
   useEffect(() => {
-    if (!from.mine || !('geolocation' in navigator)) return
-    navigator.geolocation.getCurrentPosition(
-      (pos) => setUser([pos.coords.longitude, pos.coords.latitude]),
-      () => { setFrom({ label: '', p: null }); setError(d.errors.location) },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-    )
+    if (!from.mine) return
+    let alive = true
+    setLocating(true)
+    setError(null)
+    locate()
+      .then((p) => { if (alive) setUser(p) })
+      .catch((why: LocateError) => {
+        if (!alive) return
+        setFrom({ label: '', p: null })
+        setError(why === 'denied' ? d.errors.locationDenied : why === 'timeout' ? d.errors.locationTimeout : d.errors.locationUnavailable)
+      })
+      .finally(() => { if (alive) setLocating(false) })
+    return () => { alive = false }
   }, [from.mine]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!following) return
@@ -162,6 +171,7 @@ export default function App() {
         error={error}
         following={following}
         showWinterHint={showWinterHint}
+        locating={locating && !!from.mine}
         onTime={setTimeChoice}
         onCustomTime={(v) => { setCustomTime(v); setTimeChoice('custom') }}
         onMode={setMode}

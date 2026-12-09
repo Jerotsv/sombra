@@ -51,8 +51,8 @@ describe('panel inferior', () => {
   })
 
   it('un error se ve aunque aún no haya destino (p. ej. sin permiso de ubicación)', () => {
-    setup({ hasDestination: false, result: null, error: t.es.errors.location })
-    expect(screen.getByRole('alert')).toHaveTextContent(t.es.errors.location)
+    setup({ hasDestination: false, result: null, error: t.es.errors.locationDenied })
+    expect(screen.getByRole('alert')).toHaveTextContent(t.es.errors.locationDenied)
   })
 
   it('mientras calcula lo anuncia a los lectores de pantalla', () => {
