@@ -62,4 +62,10 @@ Nada depende del ordenador local: el autor entrega su PC de prácticas y seguir�
 
 Seis opciones antes de programar: cuatro de estilo con la estructura estándar (mapa a pantalla completa y panel inferior) y dos con otra organización de la pantalla. Identidad propia, distinta del portfolio.
 
- Las seis opciones est�n en el lienzo https://claude.ai/artifact/KvijGNkuDkjyuUs6Pwx3pz y su c�digo en docs/diseno/ (opciones-gen.mjs las genera).
+
+Opciones en el lienzo https://claude.ai/artifact/KvijGNkuDkjyuUs6Pwx3pz (código en docs/diseno/; los generadores opciones-gen*.mjs las crean):
+- A–F: primera tanda. Descartadas: "muy típicas, todo muy blanco, muy Google Maps".
+- G–I (Cianotipia, Ciudad al sol, Persiana): el mapa es el diseño. Descartadas por colores demasiado chillones.
+- J–L: colores suaves.
+
+**Elegida (9 dic. 2026): J · Piedra y pizarra.** Ciudad al sol en piedra arenisca (#CBC2B4), edificios #E2DCD2, sombra en azul pizarra (#34495A), acento amarillo pálido (#E9C77B), papel #F4F1EC, tinta #22303B. Tipografía Figtree. Estructura estándar: mapa a pantalla completa y panel inferior en pizarra.
