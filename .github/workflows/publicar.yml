@@ -28,6 +28,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Tests (si fallan, no se publica)
+        run: npm test
       - name: Fuentes de datos (caché de un mes)
         uses: actions/cache@v4
         with:
@@ -38,7 +40,6 @@ jobs:
         run: find data-raw -type f -mtime +25 -delete 2>/dev/null || true
       - name: Preparar datos (Catastro, arbolado, OpenStreetMap)
         run: npm run data
-      - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

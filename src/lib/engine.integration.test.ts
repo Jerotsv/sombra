@@ -1,0 +1,113 @@
+// Prueba el motor completo (datos → sombras → ruta) con un barrio de mentira, sin red.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TileSet, toGlobal } from '../../scripts/datos-lib.mjs'
+import { LocalProjection, type LngLat } from './geo'
+
+const origin: LngLat = [-3.7035, 40.416]
+const proj = new LocalProjection(origin)
+const at = (x: number, y: number) => proj.toLngLat([x, y])
+const g = (x: number, y: number) => toGlobal(...at(x, y))
+
+/**
+ * Dos caminos peatonales de W (0,0) a E (200,0):
+ * - el recto, por y = 0, al sol;
+ * - el rodeo, por y = 20 (240 m, +20 %), a la sombra de un bloque alto entre los dos.
+ * A mediodía de julio el sol está al sur y la sombra cae hacia el norte, sobre el rodeo.
+ */
+function barrio() {
+  const ts = new TileSet()
+  ts.addWay([g(0, 0), g(100, 0), g(200, 0)], 0)
+  ts.addWay([g(0, 0), g(0, 20), g(100, 20), g(200, 20), g(200, 0)], 0)
+  const ring = [at(-5, 6), at(205, 6), at(205, 15), at(-5, 15)].flat()
+  ts.addBuilding(ring, 6) // 19 m
+  return ts
+}
+
+function serve(ts: TileSet, overpass?: () => Response) {
+  const files = ts.files('2026-12-09')
+  const keys = new Set(JSON.parse(files['index.json']).tiles as string[])
+  // Para que la zona cuente como «datos completos», todas las teselas alrededor existen (vacías si hace falta).
+  for (let i = -745; i <= -737; i++) for (let j = 8078; j <= 8088; j++) keys.add(`${i}_${j}`)
+  const index = JSON.stringify({ ...JSON.parse(files['index.json']), tiles: [...keys] })
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.includes('overpass') || url.includes('private.coffee')) return overpass ? overpass() : new Response('', { status: 502 })
+    const name = url.split('/').pop()!
+    if (name === 'index.json') return new Response(index)
+    if (files[name]) return new Response(files[name])
+    if (keys.has(name.replace('.json', ''))) return new Response('{"b":[],"t":[],"w":[]}')
+    return new Response('', { status: 404 })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+async function engine() {
+  vi.resetModules()
+  return import('./engine')
+}
+
+const SHADE: [number, number, number, number] = [52, 73, 90, 224]
+const NOON_JULY = Date.parse('2026-07-15T12:15:00Z')
+const W = at(0, 0)
+const E = at(200, 0)
+
+beforeEach(() => vi.unstubAllGlobals())
+
+describe('motor completo', () => {
+  it('la más corta va recta y al sol', async () => {
+    serve(barrio())
+    const { computeRoute } = await engine()
+    const r = await computeRoute({ from: W, to: E, time: NOON_JULY, mode: 'short' }, SHADE)
+    expect(r.length).toBeCloseTo(200, -1)
+    expect(r.shadePct).toBeLessThan(10)
+    expect(r.quality).toBe('full')
+    expect(r.sunUp).toBe(true)
+  })
+
+  it('Máxima sombra elige el rodeo a la sombra, dentro del +30 %', async () => {
+    serve(barrio())
+    const { computeRoute } = await engine()
+    const r = await computeRoute({ from: W, to: E, time: NOON_JULY, mode: 'max' }, SHADE)
+    expect(r.length).toBeCloseTo(240, -1)
+    expect(r.length).toBeLessThanOrEqual(r.shortLength * 1.3)
+    expect(r.shadePct).toBeGreaterThan(70)
+    expect(r.shortShadePct).toBeLessThan(10)
+    expect(r.segments.length).toBeGreaterThan(0)
+    expect(r.shortest.length).toBeGreaterThan(1)
+  })
+
+  it('de noche todo va a la sombra y no hay capa de sombras', async () => {
+    serve(barrio())
+    const { computeRoute } = await engine()
+    const r = await computeRoute({ from: W, to: E, time: Date.parse('2026-07-15T23:00:00Z'), mode: 'balanced' }, SHADE)
+    expect(r.sunUp).toBe(false)
+    expect(r.shadePct).toBe(100)
+    expect(r.overlay).toBeNull()
+  })
+
+  it('al atardecer el bloque ya no da sombra al rodeo (la sombra va al este)', async () => {
+    serve(barrio())
+    const { computeRoute } = await engine()
+    const r = await computeRoute({ from: W, to: E, time: Date.parse('2026-07-15T19:00:00Z'), mode: 'short' }, SHADE)
+    expect(r.sunUp).toBe(true)
+    expect(r.length).toBeCloseTo(200, -1)
+  })
+
+  it('fuera de Madrid pide las calles a Overpass y avisa de que no hay edificios', async () => {
+    const W2: LngLat = [2.17, 41.38]
+    const E2: LngLat = [2.172, 41.38]
+    const fetchMock = serve(new TileSet(), () =>
+      new Response(JSON.stringify({ elements: [{ type: 'way', nodes: [1, 2], tags: { highway: 'footway' }, geometry: [{ lon: W2[0], lat: W2[1] }, { lon: E2[0], lat: E2[1] }] }] })),
+    )
+    const { computeRoute } = await engine()
+    const r = await computeRoute({ from: W2, to: E2, time: NOON_JULY, mode: 'balanced' }, SHADE)
+    expect(r.quality).toBe('none')
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('overpass'))).toBe(true)
+  })
+
+  it('sin calles cerca da el error «no-streets»', async () => {
+    serve(new TileSet(), () => new Response(JSON.stringify({ elements: [] })))
+    const { computeRoute } = await engine()
+    await expect(computeRoute({ from: [2.17, 41.38], to: [2.172, 41.38], time: NOON_JULY, mode: 'balanced' }, SHADE)).rejects.toThrow('no-streets')
+  })
+})

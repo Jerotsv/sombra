@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -6,6 +7,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   base: '/sombra/',
   worker: { format: 'es' },
+  // Los tests de lógica corren en Node; los de interfaz llevan // @vitest-environment jsdom.
+  test: { setupFiles: ['src/test/setup.ts'] },
   plugins: [
     react(),
     tailwindcss(),
