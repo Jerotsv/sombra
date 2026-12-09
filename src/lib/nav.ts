@@ -1,5 +1,5 @@
-// Durante la ruta: ¿sigues en el camino?, ¿has llegado?
-import type { LngLat } from './geo'
+// Durante la ruta: ¿sigues en el camino?, ¿estás lejos?, ¿has llegado?
+import { LocalProjection, distanceM, type LngLat } from './geo'
 
 /** A más de esta distancia de la ruta (m) se considera que te has salido. */
 export const OFF_ROUTE_M = 40
@@ -14,31 +14,21 @@ export const REROUTE_MAX_M = 3000
 export const ARRIVED_M = 25
 /** Lecturas seguidas fuera de la ruta antes de avisar: el GPS da saltos sueltos. */
 export const OFF_ROUTE_READINGS = 2
-/** Lecturas con un error mayor (m) no cuentan para decidir que te has salido. */
+/** Lecturas con un error mayor (m) no cambian nada: ni te sacan de la ruta ni te hacen llegar. */
 export const MAX_ACCURACY_M = 50
 
-const R = 6371008.8
-const rad = Math.PI / 180
-
-/** Proyección local en metros alrededor de un punto (vale para distancias cortas). */
-function toXY(p: LngLat, o: LngLat): [number, number] {
-  return [(p[0] - o[0]) * rad * R * Math.cos(o[1] * rad), (p[1] - o[1]) * rad * R]
-}
-
 /** Distancia en metros entre dos puntos. */
-export function distance(a: LngLat, b: LngLat): number {
-  const [x, y] = toXY(b, a)
-  return Math.hypot(x, y)
-}
+export const distance = distanceM
 
 /** Distancia en metros de un punto a la línea más cercana (cada línea, una lista de puntos). */
 export function distanceToLines(p: LngLat, lines: LngLat[][]): number {
+  const proj = new LocalProjection(p)
   let best = Infinity
   for (const line of lines) {
     if (line.length === 1) best = Math.min(best, distance(p, line[0]))
     for (let i = 0; i + 1 < line.length; i++) {
-      const [ax, ay] = toXY(line[i], p)
-      const [bx, by] = toXY(line[i + 1], p)
+      const [ax, ay] = proj.toXY(line[i])
+      const [bx, by] = proj.toXY(line[i + 1])
       const dx = bx - ax, dy = by - ay
       const len2 = dx * dx + dy * dy
       const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2))
@@ -50,23 +40,23 @@ export function distanceToLines(p: LngLat, lines: LngLat[][]): number {
 
 export type NavState = 'on' | 'off' | 'far' | 'arrived'
 
+/** Estado de la navegación tras una lectura. `misses`: lecturas seguidas fuera de la ruta; `away`: metros, si estás lejos. */
+export interface NavStep { state: NavState; misses: number; away?: number }
+
+/** Al empezar la ruta. */
+export const NAV_START: NavStep = { state: 'on', misses: 0 }
+
 /**
- * Una lectura del GPS durante la ruta. `misses`: lecturas seguidas fuera de la ruta hasta ahora.
- * Devuelve el estado y el nuevo número de lecturas fuera; si estás lejos, también a cuántos metros (`away`).
+ * Una lectura del GPS durante la ruta. Recibe el estado anterior y devuelve el nuevo.
+ * Una lectura poco precisa (Wi-Fi, interiores) no cambia nada: ni te hace llegar ni te saca de la ruta.
  */
-export function navStep(
-  user: LngLat,
-  accuracy: number | null,
-  route: LngLat[][],
-  to: LngLat,
-  misses: number,
-): { state: NavState; misses: number; away?: number } {
+export function navStep(user: LngLat, accuracy: number | null, route: LngLat[][], to: LngLat, prev: NavStep = NAV_START): NavStep {
+  if (accuracy !== null && accuracy > MAX_ACCURACY_M) return prev
   if (distance(user, to) <= ARRIVED_M) return { state: 'arrived', misses: 0 }
-  if (accuracy !== null && accuracy > MAX_ACCURACY_M) return { state: misses >= OFF_ROUTE_READINGS ? 'off' : 'on', misses }
   const d = distanceToLines(user, route)
-  if (d <= OFF_ROUTE_M) return { state: 'on', misses: 0 }
-  const m = misses + 1
+  if (!Number.isFinite(d) || d <= OFF_ROUTE_M) return { state: 'on', misses: 0 }
+  const misses = prev.misses + 1
   // Lejos de la ruta: se sabe a la primera (un salto del GPS no te lleva a cientos de metros).
-  if (d > FAR_M) return { state: 'far', misses: m, away: d }
-  return { state: m >= OFF_ROUTE_READINGS ? 'off' : 'on', misses: m }
+  if (d > FAR_M) return { state: 'far', misses, away: d }
+  return { state: misses >= OFF_ROUTE_READINGS ? 'off' : 'on', misses }
 }

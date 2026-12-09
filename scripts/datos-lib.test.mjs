@@ -118,3 +118,11 @@ describe('teselas', () => {
     expect(tall.t[0][2]).toBe(400) // altura limitada a 40 m
   })
 })
+
+describe('tipos de calle', () => {
+  it('las calles peatonales cuentan como calle normal (se va por los dos lados), igual que fuera de Madrid', () => {
+    expect(walkKind({ highway: 'pedestrian' })).toBe(1)
+    expect(walkKind({ highway: 'living_street' })).toBe(1)
+    expect(walkKind({ highway: 'footway' })).toBe(0)
+  })
+})

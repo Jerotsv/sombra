@@ -83,6 +83,38 @@ describe('teselas de Madrid', () => {
     expect((await madridFeatures(around(-3.7, 40.4))).covered).toBe(0)
   })
 
+  it('si el índice falla, no se recuerda: el siguiente intento lo vuelve a pedir', async () => {
+    const ts = new TileSet()
+    ts.addTree(-3.7032, 40.4162, 10, 90)
+    const files = ts.files('2026-12-09')
+    let online = false
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!online) throw new TypeError('offline')
+      return new Response(files[url.split('/').pop()!] ?? 'no', { status: files[url.split('/').pop()!] ? 200 : 404 })
+    }))
+    const { madridIndex } = await load()
+    expect(await madridIndex()).toBeNull()
+    online = true
+    expect(await madridIndex()).not.toBeNull()
+  })
+
+  it('si una tesela falla, la zona da el error «network» y el siguiente intento la vuelve a pedir', async () => {
+    const ts = new TileSet()
+    ts.addTree(-3.7032, 40.4162, 10, 90)
+    const files = ts.files('2026-12-09')
+    let tileFails = true
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const name = url.split('/').pop()!
+      if (name !== 'index.json' && tileFails) throw new TypeError('se cortó la conexión')
+      return files[name] ? new Response(files[name]) : new Response('no', { status: 404 })
+    }))
+    const { madridFeatures } = await load()
+    const box = around(-3.7032, 40.4162, 0.0002)
+    await expect(madridFeatures(box)).rejects.toThrow('network')
+    tileFails = false
+    expect((await madridFeatures(box)).trees).toHaveLength(1)
+  })
+
   it('pide cada tesela una sola vez', async () => {
     const ts = new TileSet()
     ts.addTree(-3.7032, 40.4162, 10, 90)
@@ -113,6 +145,37 @@ describe('fuera de Madrid: OpenStreetMap (Overpass)', () => {
     const { osmArea } = await load()
     const a = await osmArea(around(2.17, 41.38))
     expect(a.ways).toEqual([{ ids: [1, 2], nodes: [[2.17, 41.38], [2.171, 41.38]], kind: 'footway' }])
+  })
+
+  it('la consulta incluye las vías de acceso restringido abiertas a peatones y los edificios de alrededor', async () => {
+    const { osmQuery } = await load()
+    const q = osmQuery([2.16, 41.37, 2.18, 41.39])
+    expect(q).toContain('["foot"~"^(yes|designated|permissive)$"]')
+    // los edificios, con unos 100 m de margen: su sombra puede caer en la zona
+    expect(q).toContain('way["building"](41.369,2.159,41.391,2.181)')
+  })
+
+  it('una vía de acceso privado pero abierta a peatones sí vale (como en Madrid)', async () => {
+    const { parseOsm } = await load()
+    const a = parseOsm([{ ...street, tags: { highway: 'footway', access: 'private', foot: 'yes' } }])
+    expect(a.ways).toHaveLength(1)
+  })
+
+  it('sin ids de nodo, las calles se unen por la coordenada', async () => {
+    const { parseOsm } = await load()
+    const a = parseOsm([
+      { type: 'way', id: 1, tags: { highway: 'footway' }, geometry: [{ lon: 2.17, lat: 41.38 }, { lon: 2.171, lat: 41.38 }] },
+      { type: 'way', id: 2, tags: { highway: 'footway' }, geometry: [{ lon: 2.171, lat: 41.38 }, { lon: 2.172, lat: 41.38 }] },
+    ])
+    expect(a.ways[0].ids[1]).toBe(a.ways[1].ids[0])
+    expect(a.ways[0].ids[0]).not.toBe(a.ways[1].ids[1])
+  })
+
+  it('el tiempo total está limitado: agotado, da «osm-busy» sin seguir probando', async () => {
+    const fetchMock = serve(new TileSet())
+    const { osmArea } = await load()
+    await expect(osmArea(around(2.17, 41.38), { budget: 0 })).rejects.toThrow('osm-busy')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('descarta las vías prohibidas a pie y las que no son para andar', async () => {

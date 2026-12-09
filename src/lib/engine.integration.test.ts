@@ -87,6 +87,35 @@ describe('motor completo', () => {
     expect(night.sunUp).toBe(false)
   })
 
+  it('rechaza peticiones imposibles antes de descargar nada', async () => {
+    const fetchMock = serve(barrio())
+    const { computeRoute, computeAtTime } = await engine()
+    const req = { from: W, to: E, time: NOON_JULY, mode: 'balanced' as const }
+    await expect(computeRoute({ ...req, to: W }, SHADE)).rejects.toThrow('same-place')
+    await expect(computeRoute({ ...req, to: [W[0] + 0.12, W[1]] }, SHADE)).rejects.toThrow('too-far') // ~10 km
+    await expect(computeRoute({ ...req, from: [Number.NaN, 40.4] }, SHADE)).rejects.toThrow('bad-input')
+    await expect(computeAtTime({ ...req, time: Number.NaN })).rejects.toThrow('bad-input')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('otra hora de noche: responde sin calcular nada', async () => {
+    const fetchMock = serve(barrio())
+    const { computeAtTime } = await engine()
+    const r = await computeAtTime({ from: W, to: E, time: Date.parse('2026-07-15T23:00:00Z'), mode: 'balanced' })
+    expect(r.sunUp).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('la misma ruta a varias horas reutiliza la zona: el resultado es el mismo que calculándola de cero', async () => {
+    serve(barrio())
+    const first = await engine()
+    const req = { from: W, to: E, time: NOON_JULY, mode: 'max' as const }
+    await first.computeAtTime({ ...req, time: Date.parse('2026-07-15T19:00:00Z') })
+    const reused = await first.computeAtTime(req)
+    const fresh = await (await engine()).computeAtTime(req)
+    expect(reused).toEqual(fresh)
+  })
+
   it('de noche todo va a la sombra y no hay capa de sombras', async () => {
     serve(barrio())
     const { computeRoute } = await engine()

@@ -14,11 +14,35 @@ function dataBase(): string {
 }
 
 export function madridIndex(): Promise<TileIndex | null> {
-  indexPromise ??= fetch(dataBase() + 'index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  // Si falla (sin conexión, un corte), no se recuerda: el siguiente intento lo vuelve a pedir.
+  indexPromise ??= fetch(dataBase() + 'index.json')
+    .then((r) => (r.ok ? (r.json() as Promise<TileIndex>) : null))
+    .catch(() => null)
+    .then((idx) => { if (!idx) indexPromise = null; return idx })
   return indexPromise
 }
 
-const tileCache = new Map<string, Promise<{ b: number[][]; t: number[][]; w?: number[][]; f?: number[][] } | null>>()
+type Tile = { b: number[][]; t: number[][]; w?: number[][]; f?: number[][] }
+const tileCache = new Map<string, Promise<Tile>>()
+/** Teselas guardadas en memoria como mucho (las que llevan más tiempo sin usarse se olvidan). */
+export const MAX_TILES = 300
+
+/** Una tesela de Madrid. Si falla la descarga, no se guarda y la ruta da el error «network». */
+function loadTile(key: string): Promise<Tile> {
+  const cached = tileCache.get(key)
+  if (cached) {
+    // Usada ahora: pasa al final de la cola.
+    tileCache.delete(key)
+    tileCache.set(key, cached)
+    return cached
+  }
+  const p: Promise<Tile> = fetch(dataBase() + key + '.json')
+    .then((r) => { if (!r.ok) throw new Error('network'); return r.json() as Promise<Tile> })
+    .catch(() => { if (tileCache.get(key) === p) tileCache.delete(key); throw new Error('network') })
+  tileCache.set(key, p)
+  while (tileCache.size > MAX_TILES) tileCache.delete(tileCache.keys().next().value!)
+  return p
+}
 const KINDS = ['footway', 'residential', 'tertiary', 'primary']
 
 export async function madridFeatures(bbox: BBox): Promise<{ buildings: RawBuilding[]; trees: RawTree[]; ways: Way[]; fountains: LngLat[]; covered: number; total: number }> {
@@ -40,9 +64,7 @@ export async function madridFeatures(bbox: BBox): Promise<{ buildings: RawBuildi
       const key = `${i}_${j}`
       if (!have.has(key)) continue
       covered++
-      if (!tileCache.has(key)) tileCache.set(key, fetch(dataBase() + key + '.json').then((r) => (r.ok ? r.json() : null)).catch(() => null))
-      jobs.push(tileCache.get(key)!.then((t) => {
-        if (!t) return
+      jobs.push(loadTile(key).then((t) => {
         const ox = i * idx.cell, oy = j * idx.cell, u = idx.unit
         for (const rec of t.b) {
           const ring: LngLat[] = []
@@ -79,15 +101,27 @@ const WALKABLE = 'footway|pedestrian|path|living_street|residential|service|tert
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
 const WALK_RE = new RegExp(`^(${WALKABLE})$`)
 const BLOCKED = /^(no|private)$/
+const FOOT_OK = /^(yes|designated|permissive)$/
+/** Margen para los edificios (~100 m): su sombra puede entrar en la zona. */
+const BUILDING_PAD_DEG = 0.001
+/** Tiempo de cada intento y tiempo total para descargar una zona de Overpass (ms). */
+export const OVERPASS_TRY_MS = 75000
+export const OVERPASS_TOTAL_MS = 150000
 const LOW = /^(house|detached|bungalow|semidetached_house|terrace|farm|cabin)$/
 const TINY = /^(garage|garages|shed|hut|kiosk|roof|carport|service)$/
 
 /** Una sola consulta: calles para ir a pie, edificios, árboles y fuentes de agua potable. */
 export function osmQuery([w, s, e, n]: BBox): string {
   const b = `(${s},${w},${n},${e})`
+  // Los edificios, un poco más allá de la zona: su sombra puede caer dentro.
+  const pad = BUILDING_PAD_DEG
+  const r6 = (v: number) => +v.toFixed(6)
+  const bb = `(${r6(s - pad)},${r6(w - pad)},${r6(n + pad)},${r6(e + pad)})`
   return `[out:json][timeout:60];(` +
     `way["highway"~"^(${WALKABLE})$"]["foot"!~"^(no|private)$"]["access"!~"^(no|private)$"]${b};` +
-    `way["building"]${b};way["building:part"]${b};` +
+    // Acceso restringido pero abierto a peatones (igual que en los datos de Madrid).
+    `way["highway"~"^(${WALKABLE})$"]["foot"~"^(yes|designated|permissive)$"]${b};` +
+    `way["building"]${bb};way["building:part"]${bb};` +
     `node["natural"="tree"]${b};node["amenity"="drinking_water"]${b};` +
     `);out geom qt;`
 }
@@ -129,8 +163,11 @@ export function parseOsm(elements: El[]): OsmArea {
     }
     if (el.type !== 'way' || !el.geometry) continue
     const nodes = el.geometry.map((g) => [g.lon, g.lat] as LngLat)
-    if (t.highway && WALK_RE.test(t.highway) && !BLOCKED.test(t.foot ?? '') && !BLOCKED.test(t.access ?? '')) {
-      ways.push({ ids: el.nodes ?? [], nodes, kind: t.highway })
+    const foot = t.foot ?? ''
+    if (t.highway && WALK_RE.test(t.highway) && !BLOCKED.test(foot) && !(BLOCKED.test(t.access ?? '') && !FOOT_OK.test(foot))) {
+      // Sin ids de nodo (no debería pasar con «out geom»), la coordenada hace de id para unir calles.
+      const ids = el.nodes && el.nodes.length === nodes.length ? el.nodes : nodes.map(([x, y]) => `${x.toFixed(7)},${y.toFixed(7)}`)
+      ways.push({ ids, nodes, kind: t.highway })
     } else if ((t.building && t.building !== 'no') || t['building:part']) {
       const ring = nodes.length > 1 && nodes[0][0] === nodes.at(-1)![0] && nodes[0][1] === nodes.at(-1)![1] ? nodes.slice(0, -1) : nodes
       if (ring.length >= 3) pending.push({ tags: t, ring, h: osmHeight(t) })
@@ -149,13 +186,17 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
  * se prueban por orden y, si todos fallan, se da una segunda vuelta tras una pausa.
  * Si aun así no hay respuesta, el error es «osm-busy» y la interfaz lo explica.
  */
-export async function osmArea(bbox: BBox, { retryPause = 2500 }: { retryPause?: number } = {}): Promise<OsmArea> {
+export async function osmArea(bbox: BBox, { retryPause = 2500, budget = OVERPASS_TOTAL_MS }: { retryPause?: number; budget?: number } = {}): Promise<OsmArea> {
   const q = osmQuery(bbox)
+  // Tiempo total limitado: con todos los servidores colgados no se espera más de 2 min y medio.
+  const deadline = Date.now() + budget
   for (let round = 0; round < 2; round++) {
     if (round > 0) await pause(retryPause)
     for (const url of OVERPASS) {
+      const left = deadline - Date.now()
+      if (left <= 0) throw new Error('osm-busy')
       try {
-        const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(75000) : undefined
+        const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(Math.min(OVERPASS_TRY_MS, left)) : undefined
         const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal })
         if (!res.ok) throw new Error(`Overpass ${res.status}`)
         const json = await res.json()

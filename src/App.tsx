@@ -7,7 +7,7 @@ import { initialLang, t, type Lang } from './i18n'
 import { requestAtTime, requestRoute } from './lib/client'
 import { laterTimes } from './lib/when'
 import { angleDiff, askCompass, gpsHeading, smoothHeading, watchCompass } from './lib/heading'
-import { navStep } from './lib/nav'
+import { NAV_START, navStep, type NavStep } from './lib/nav'
 import { keepAwake } from './lib/wakelock'
 import { madridIndex } from './lib/data'
 import type { RouteRequest, RouteResult, TimeOption } from './lib/engine'
@@ -56,7 +56,7 @@ export default function App() {
   const startedAt = useRef(0)
   /** Cambia al pulsar «Recalcular desde aquí». */
   const [reroute, setReroute] = useState(0)
-  const misses = useRef(0)
+  const navState = useRef<NavStep>(NAV_START)
   /** «¿A qué hora salgo?»: la misma ruta saliendo más tarde (se calcula después de la ruta). */
   const [times, setTimes] = useState<TimeOption[] | null>(null)
   /** Petición con la que se calculó la ruta en pantalla (la hora exacta, también con «Ahora»). */
@@ -115,7 +115,7 @@ export default function App() {
     return () => { alive = false }
   }, [from.mine]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!following) { setHeading(null); setOffRoute(false); setFar(null); misses.current = 0; return }
+    if (!following) { setHeading(null); setOffRoute(false); setFar(null); navState.current = NAV_START; return }
     const stopAwake = keepAwake()
     let smooth: number | null = null
     let shown: number | null = null
@@ -137,8 +137,8 @@ export default function App() {
       // ¿Sigues en el camino? ¿Has llegado?
       const { result: r, to: dest } = nav.current
       if (r && dest) {
-        const step = navStep(here, pos.coords.accuracy ?? null, [...r.segments.map((sg) => sg.coords)], dest, misses.current)
-        misses.current = step.misses
+        const step = navStep(here, pos.coords.accuracy ?? null, r.segments.map((sg) => sg.coords), dest, navState.current)
+        navState.current = step
         if (step.state === 'arrived') { setArrived({ pct: r.shadePct, minutes: Math.max(1, Math.round((Date.now() - startedAt.current) / 60000)) }); setFollowing(false) }
         else { setOffRoute(step.state === 'off'); setFar(step.state === 'far' ? step.away! : null) }
       }
@@ -195,7 +195,7 @@ export default function App() {
   const recalculate = () => {
     setOffRoute(false)
     setFar(null)
-    misses.current = 0
+    navState.current = NAV_START
     if (from.mine) setReroute((n) => n + 1)
     else setFrom({ label: d.myLocation, p: null, mine: true })
   }

@@ -3,8 +3,15 @@ import type { RouteRequest, RouteResult, TimeOption } from './engine'
 
 let worker: Worker | null = null
 let seq = 0
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const pending = new Map<number, { resolve: (r: any) => void; reject: (e: Error) => void }>()
+const pending = new Map<number, { resolve: (r: never) => void; reject: (e: Error) => void }>()
+
+/** Si el worker no arranca o se cae (p. ej. sin memoria), todo lo pendiente falla y el siguiente intento crea otro. */
+function failAll() {
+  for (const p of pending.values()) p.reject(new Error('worker'))
+  pending.clear()
+  worker?.terminate()
+  worker = null
+}
 
 function getWorker() {
   if (!worker) {
@@ -13,9 +20,11 @@ function getWorker() {
       const p = pending.get(e.data.id)
       if (!p) return
       pending.delete(e.data.id)
-      if (e.data.ok) p.resolve(e.data.result!)
+      if (e.data.ok) p.resolve(e.data.result as never)
       else p.reject(new Error(e.data.error))
     }
+    worker.onerror = failAll
+    worker.onmessageerror = failAll
   }
   return worker
 }
@@ -23,7 +32,7 @@ function getWorker() {
 export function requestRoute(req: RouteRequest, shade: [number, number, number, number]): Promise<RouteResult> {
   const id = ++seq
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject })
+    pending.set(id, { resolve: resolve as (r: never) => void, reject })
     getWorker().postMessage({ id, req, shade })
   })
 }
@@ -32,7 +41,7 @@ export function requestRoute(req: RouteRequest, shade: [number, number, number, 
 export function requestAtTime(req: RouteRequest): Promise<TimeOption> {
   const id = ++seq
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject })
+    pending.set(id, { resolve: resolve as (r: never) => void, reject })
     getWorker().postMessage({ id, req, kind: 'time' })
   })
 }

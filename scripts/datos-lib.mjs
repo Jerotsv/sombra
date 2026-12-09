@@ -5,10 +5,14 @@ export const CELL = 0.005 // grados por tesela (~420 m x 555 m)
 export const UNIT = 1e-6 // coordenadas guardadas en millonésimas de grado relativas a la tesela
 export const PER_TILE = Math.round(CELL / UNIT) // 5000 unidades por tesela
 
-/** Tipo de vía → código: 0 senda o calle peatonal (sin acera), 1 calle normal, 2 calle ancha, 3 avenida. */
+/**
+ * Tipo de vía → código: 0 senda (se va por el eje), 1 calle normal, 2 calle ancha, 3 avenida.
+ * Las calles peatonales y de coexistencia cuentan como calle normal: se puede ir por cualquiera
+ * de sus dos lados, igual que fuera de Madrid (route.ts, sideOffset).
+ */
 export const KIND = {
-  footway: 0, pedestrian: 0, path: 0, steps: 0, track: 0, cycleway: 0, corridor: 0, living_street: 0,
-  residential: 1, service: 1, unclassified: 1,
+  footway: 0, path: 0, steps: 0, track: 0, cycleway: 0, corridor: 0,
+  residential: 1, service: 1, unclassified: 1, pedestrian: 1, living_street: 1,
   tertiary: 2, tertiary_link: 2,
   secondary: 3, secondary_link: 3, primary: 3, primary_link: 3,
 }

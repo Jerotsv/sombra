@@ -18,6 +18,22 @@ describe('sombras', () => {
     expect(g.isShade(0, -7)).toBe(true)
     expect(g.isShade(0, 5)).toBe(false)
   })
+  it('con el sol bajo, la sombra de la copa se alarga (es una elipse, no un círculo)', () => {
+    const shaded = (ratio: number) => {
+      const g = new ShadeGrid(-80, -80, 80, 80, 1)
+      castShadows(g, [], [{ x: 0, y: 0, h: 10, r: 3 }], [0, -1], ratio)
+      let n = 0
+      for (let y = -79.5; y < 80; y++) for (let x = -79.5; x < 80; x++) if (g.isShade(x, y)) n++
+      return n
+    }
+    // sol a 45° (ratio 1): elipse de 3 m × 4,2 m; sol a ~11° (ratio 5): mucho más larga
+    expect(shaded(5)).toBeGreaterThan(shaded(1) * 3)
+    // a lo ancho no crece
+    const g = new ShadeGrid(-80, -80, 80, 80, 1)
+    castShadows(g, [], [{ x: 0, y: 0, h: 10, r: 3 }], [0, -1], 5)
+    expect(g.isShade(0, -35)).toBe(true)
+    expect(g.isShade(5, -35)).toBe(false)
+  })
   it('en una calle con aceras, cuenta la acera con sombra', () => {
     const g = new ShadeGrid(-20, -20, 120, 20, 1)
     g.fillPolygon([0, 3, 100, 3, 100, 8, 0, 8]) // franja de sombra en la acera norte

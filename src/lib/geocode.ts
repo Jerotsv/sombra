@@ -6,6 +6,9 @@ import type { LngLat } from './geo'
 
 export interface Place { name: string; detail: string; p: LngLat }
 
+/** Solo lugares con coordenadas válidas (un servicio podría devolver algo raro). */
+const valid = (pl: Place) => Number.isFinite(pl.p[0]) && Number.isFinite(pl.p[1])
+
 const MADRID: LngLat = [-3.7038, 40.4168]
 const PHOTON_PATIENCE = 2500
 const cache = new Map<string, Place[]>()
@@ -22,8 +25,8 @@ async function photon(q: string, lang: 'es' | 'en', near: LngLat, signal?: Abort
     const pr = f.properties
     const name = pr.name || [pr.street, pr.housenumber].filter(Boolean).join(' ') || pr.city || '—'
     const detail = [pr.street && pr.name ? pr.street : '', pr.district, pr.city].filter(Boolean).join(', ')
-    return { name, detail, p: f.geometry.coordinates }
-  })
+    return { name, detail, p: [Number(f.geometry.coordinates[0]), Number(f.geometry.coordinates[1])] as LngLat }
+  }).filter(valid)
 }
 
 type Address = Record<string, string | undefined>
@@ -40,7 +43,7 @@ async function nominatim(q: string, lang: 'es' | 'en', near: LngLat, signal?: Ab
     const name = r.name || street || r.display_name?.split(',')[0] || '—'
     const detail = [street !== name ? a.road || a.pedestrian : '', a.suburb || a.city_district, a.city || a.town || a.village].filter(Boolean).join(', ')
     return { name, detail, p: [Number(r.lon), Number(r.lat)] as LngLat }
-  })
+  }).filter(valid)
 }
 
 const wait = (ms: number, signal?: AbortSignal) =>
@@ -89,10 +92,13 @@ export function describePlace(a: Address): string | null {
   return a.neighbourhood || a.quarter || a.suburb || a.city_district || a.town || a.village || a.city || null
 }
 
-/** Dirección del punto donde estás (para «Mi ubicación»). null si no se puede saber. */
+/**
+ * Dirección del punto donde estás (para «Mi ubicación»). null si no se puede saber.
+ * Se envía redondeada a 4 decimales (unos 11 m): basta para saber la calle y no da tu posición exacta.
+ */
 export async function reversePlace(p: LngLat, lang: 'es' | 'en'): Promise<string | null> {
   try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=${lang}&lat=${p[1].toFixed(5)}&lon=${p[0].toFixed(5)}`)
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=${lang}&lat=${p[1].toFixed(4)}&lon=${p[0].toFixed(4)}`)
     if (!res.ok) return null
     const json: { address?: Address } = await res.json()
     return json.address ? describePlace(json.address) : null

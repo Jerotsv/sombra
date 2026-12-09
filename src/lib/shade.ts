@@ -97,6 +97,9 @@ export class ShadeGrid {
  * Proyecta las sombras de edificios y árboles en la rejilla.
  * dir: vector unitario hacia donde cae la sombra; ratio: metros de sombra por metro de altura.
  */
+/** La copa ocupa aproximadamente del 40 % a lo alto del árbol: su sombra se centra en el 70 % de la altura. */
+export const CROWN_CENTER = 0.7
+
 export function castShadows(grid: ShadeGrid, buildings: Building[], trees: Tree[], dir: XY, ratio: number) {
   for (const b of buildings) {
     const len = b.h * ratio
@@ -109,10 +112,19 @@ export function castShadows(grid: ShadeGrid, buildings: Building[], trees: Tree[
       grid.fillPolygon([p[c * 2], p[c * 2 + 1], p[a * 2], p[a * 2 + 1], p[a * 2] + dx, p[a * 2 + 1] + dy, p[c * 2] + dx, p[c * 2 + 1] + dy])
     }
   }
+  // La sombra de una copa (casi una esfera) es una elipse: tan ancha como la copa y más larga
+  // cuanto más bajo está el sol (r / sen(altura)). Se rellena con círculos a lo largo de la elipse.
+  const stretch = Math.sqrt(1 + ratio * ratio) // = 1 / sen(altura del sol)
   for (const t of trees) {
-    // La copa ocupa aproximadamente del 40 % a lo alto del árbol: su sombra se centra en el 70 % de la altura.
-    const off = t.h * 0.7 * ratio
-    grid.fillDisc(t.x + dir[0] * off, t.y + dir[1] * off, t.r)
+    const off = t.h * CROWN_CENTER * ratio
+    const cx = t.x + dir[0] * off
+    const cy = t.y + dir[1] * off
+    const half = t.r * (stretch - 1)
+    const n = Math.ceil(half / Math.max(0.5, t.r / 2))
+    for (let k = -n; k <= n; k++) {
+      const s = n === 0 ? 0 : (k / n) * half
+      grid.fillDisc(cx + dir[0] * s, cy + dir[1] * s, t.r)
+    }
   }
 }
 
