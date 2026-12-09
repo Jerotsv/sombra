@@ -97,9 +97,13 @@ async function calles() {
   const [w, s, e, n] = MADRID_BBOX
   const nodes = new Map() // id → [gx, gy], solo los del municipio
   let ways = 0
-  for await (const item of createOSMStream(file, { withTags: { node: false, way: ['highway', 'foot', 'access'], relation: false } })) {
+  let fountains = 0
+  for await (const item of createOSMStream(file, { withTags: { node: ['amenity'], way: ['highway', 'foot', 'access'], relation: false } })) {
     if (item.type === 'node') {
-      if (item.lon >= w && item.lon <= e && item.lat >= s && item.lat <= n) nodes.set(item.id, toGlobal(item.lon, item.lat))
+      if (item.lon >= w && item.lon <= e && item.lat >= s && item.lat <= n) {
+        nodes.set(item.id, toGlobal(item.lon, item.lat))
+        if (item.tags?.amenity === 'drinking_water') { tiles.addFountain(item.lon, item.lat); fountains++ }
+      }
     } else if (item.type === 'way') {
       const kind = walkKind(item.tags)
       if (kind === null) continue
@@ -107,6 +111,7 @@ async function calles() {
       ways++
     }
   }
+  console.log(`Fuentes: ${fountains}`)
   console.log(`Calles: ${ways} vías peatonales (${nodes.size} nodos en el municipio, unidad ${UNIT}°)`)
 }
 

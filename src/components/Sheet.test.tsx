@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Sheet from './Sheet'
 import { t } from '../i18n'
@@ -15,6 +15,7 @@ const result: RouteResult = {
   shortShadePct: 40,
   sunUp: true,
   quality: 'full',
+  fountains: [],
   overlay: null,
 }
 
@@ -74,6 +75,33 @@ describe('panel inferior', () => {
   it('mientras calcula lo anuncia a los lectores de pantalla', () => {
     setup({ loading: true })
     expect(screen.getByText(t.es.calculating).closest('[aria-live]')).toBeInTheDocument()
+  })
+
+  it('si el cálculo tarda, explica que fuera de Madrid se descargan los edificios', () => {
+    vi.useFakeTimers()
+    try {
+      setup({ loading: true })
+      expect(screen.getByText(t.es.calculating)).toBeInTheDocument()
+      act(() => { vi.advanceTimersByTime(5000) })
+      expect(screen.getByText(t.es.calculatingSlow).closest('[aria-live]')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('cuenta las fuentes de agua cerca de la ruta, y no dice nada si no hay', () => {
+    const props = setup({ result: { ...result, fountains: [[-3.7, 40.4], [-3.71, 40.41]] } })
+    expect(screen.getByText('2 fuentes de agua cerca de la ruta')).toBeInTheDocument()
+    cleanup()
+    setup({ ...props, result })
+    expect(screen.queryByText(/fuentes? de agua/)).toBeNull()
+    expect(t.es.fountains(1)).toBe('1 fuente de agua cerca de la ruta')
+    expect(t.en.fountains(3)).toBe('3 drinking fountains near the route')
+  })
+
+  it('fuera de Madrid la calidad dice que es una estimación en beta', () => {
+    setup({ result: { ...result, quality: 'partial' } })
+    expect(screen.getByText('Datos estimados (beta)')).toBeInTheDocument()
   })
 
   it('un error se muestra como alerta', () => {

@@ -91,6 +91,17 @@ describe('teselas', () => {
     expect(w[0]).toEqual([0, 0, 0, 10, 0])
   })
 
+  it('guarda las fuentes en su tesela y solo escribe «f» si hay alguna', () => {
+    const ts = new TileSet()
+    ts.addFountain(-3.7032, 40.4161)
+    ts.addTree(-3.60, 40.41, 8, 60)
+    const files = ts.files('2026-12-09')
+    const tiles = Object.entries(files).filter(([k]) => k !== 'index.json').map(([, v]) => JSON.parse(v))
+    const withF = tiles.filter((t) => t.f)
+    expect(withF).toHaveLength(1)
+    expect(withF[0].f).toHaveLength(1)
+  })
+
   it('toGlobal redondea a la millonésima de grado', () => {
     expect(toGlobal(-3.7000004, 40.4000006)).toEqual([-3700000, 40400001])
   })

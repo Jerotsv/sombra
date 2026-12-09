@@ -105,6 +105,26 @@ describe('motor completo', () => {
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes('overpass'))).toBe(true)
   })
 
+  it('fuera de Madrid usa los edificios de OpenStreetMap (beta) y devuelve las fuentes de la zona', async () => {
+    const W2: LngLat = [2.17, 41.38]
+    const E2: LngLat = [2.172, 41.38]
+    // Un bloque alto justo al sur de la calle: a mediodía de julio su sombra cae sobre ella.
+    const block = { type: 'way', id: 5, tags: { building: 'yes', height: '30' }, geometry: [
+      { lon: 2.1695, lat: 41.3797 }, { lon: 2.1725, lat: 41.3797 }, { lon: 2.1725, lat: 41.37995 }, { lon: 2.1695, lat: 41.37995 }, { lon: 2.1695, lat: 41.3797 },
+    ] }
+    serve(new TileSet(), () => new Response(JSON.stringify({ elements: [
+      { type: 'way', id: 1, nodes: [1, 2], tags: { highway: 'footway' }, geometry: [{ lon: W2[0], lat: W2[1] }, { lon: E2[0], lat: E2[1] }] },
+      block,
+      { type: 'node', id: 7, lon: 2.171, lat: 41.3801, tags: { amenity: 'drinking_water' } },
+      { type: 'node', id: 8, lon: 2.3, lat: 41.5, tags: { amenity: 'drinking_water' } },
+    ] })))
+    const { computeRoute } = await engine()
+    const r = await computeRoute({ from: W2, to: E2, time: NOON_JULY, mode: 'balanced' }, SHADE)
+    expect(r.quality).toBe('partial')
+    expect(r.shadePct).toBeGreaterThan(80)
+    expect(r.fountains).toEqual([[2.171, 41.3801]])
+  })
+
   it('sin calles cerca da el error «no-streets»', async () => {
     serve(new TileSet(), () => new Response(JSON.stringify({ elements: [] })))
     const { computeRoute } = await engine()

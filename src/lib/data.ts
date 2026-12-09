@@ -1,5 +1,6 @@
-// Carga de datos: teselas de Madrid (edificios y árboles) y calles peatonales de OpenStreetMap.
+// Carga de datos: teselas de Madrid (edificios, árboles, calles y fuentes) y, fuera de Madrid, OpenStreetMap.
 import type { BBox, LngLat } from './geo'
+import { crownRadius } from './shade'
 
 export interface RawBuilding { h: number; ring: LngLat[] }
 export interface RawTree { p: LngLat; h: number; r: number }
@@ -17,15 +18,16 @@ export function madridIndex(): Promise<TileIndex | null> {
   return indexPromise
 }
 
-const tileCache = new Map<string, Promise<{ b: number[][]; t: number[][]; w?: number[][] } | null>>()
+const tileCache = new Map<string, Promise<{ b: number[][]; t: number[][]; w?: number[][]; f?: number[][] } | null>>()
 const KINDS = ['footway', 'residential', 'tertiary', 'primary']
 
-export async function madridFeatures(bbox: BBox): Promise<{ buildings: RawBuilding[]; trees: RawTree[]; ways: Way[]; covered: number; total: number }> {
+export async function madridFeatures(bbox: BBox): Promise<{ buildings: RawBuilding[]; trees: RawTree[]; ways: Way[]; fountains: LngLat[]; covered: number; total: number }> {
   const idx = await madridIndex()
   const buildings: RawBuilding[] = []
   const trees: RawTree[] = []
   const ways: Way[] = []
-  if (!idx) return { buildings, trees, ways, covered: 0, total: 1 }
+  const fountains: LngLat[] = []
+  if (!idx) return { buildings, trees, ways, fountains, covered: 0, total: 1 }
   const have = new Set(idx.tiles)
   const i0 = Math.floor(bbox[0] / idx.cell), i1 = Math.floor(bbox[2] / idx.cell)
   const j0 = Math.floor(bbox[1] / idx.cell), j1 = Math.floor(bbox[3] / idx.cell)
@@ -47,6 +49,7 @@ export async function madridFeatures(bbox: BBox): Promise<{ buildings: RawBuildi
           for (let k = 1; k + 1 < rec.length; k += 2) ring.push([ox + rec[k] * u, oy + rec[k + 1] * u])
           buildings.push({ h: rec[0] / 10, ring })
         }
+        for (const [x, y] of t.f ?? []) fountains.push([ox + x * u, oy + y * u])
         for (const [x, y, h, r] of t.t) trees.push({ p: [ox + x * u, oy + y * u], h: h / 10, r: r / 10 })
         // Calles: la clave de cada nodo es su coordenada entera global, así se unen entre teselas.
         const per = Math.round(idx.cell / u)
@@ -64,34 +67,95 @@ export async function madridFeatures(bbox: BBox): Promise<{ buildings: RawBuildi
     }
   }
   await Promise.all(jobs)
-  return { buildings, trees, ways, covered, total }
+  return { buildings, trees, ways, fountains, covered, total }
 }
 
-// ---------- Calles (Overpass) ----------
+// ---------- Fuera de Madrid: OpenStreetMap (Overpass), en beta ----------
 export interface Way { nodes: LngLat[]; ids: (number | string)[]; kind: string }
+export interface OsmArea { ways: Way[]; buildings: RawBuilding[]; trees: RawTree[]; fountains: LngLat[]; measured: number }
 
 const WALKABLE = 'footway|pedestrian|path|living_street|residential|service|tertiary|tertiary_link|secondary|secondary_link|primary|primary_link|unclassified|steps|track|cycleway|corridor'
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter']
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+const WALK_RE = new RegExp(`^(${WALKABLE})$`)
+const BLOCKED = /^(no|private)$/
+const LOW = /^(house|detached|bungalow|semidetached_house|terrace|farm|cabin)$/
+const TINY = /^(garage|garages|shed|hut|kiosk|roof|carport|service)$/
 
-export async function walkableWays(bbox: BBox): Promise<Way[]> {
-  const [w, s, e, n] = bbox
-  const q = `[out:json][timeout:25];way["highway"~"^(${WALKABLE})$"]["foot"!~"^(no|private)$"]["access"!~"^(no|private)$"](${s},${w},${n},${e});out geom qt;`
+/** Una sola consulta: calles para ir a pie, edificios, árboles y fuentes de agua potable. */
+export function osmQuery([w, s, e, n]: BBox): string {
+  const b = `(${s},${w},${n},${e})`
+  return `[out:json][timeout:60];(` +
+    `way["highway"~"^(${WALKABLE})$"]["foot"!~"^(no|private)$"]["access"!~"^(no|private)$"]${b};` +
+    `way["building"]${b};way["building:part"]${b};` +
+    `node["natural"="tree"]${b};node["amenity"="drinking_water"]${b};` +
+    `);out geom qt;`
+}
+
+const num = (v?: string) => { const x = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(x) && x > 0 ? x : null }
+
+/** Altura medida en OpenStreetMap (m): la etiqueta height o 3 m por planta más la cubierta. null si no hay. */
+export function osmHeight(tags: Record<string, string>): number | null {
+  const h = num(tags.height)
+  if (h) return Math.min(h, 200)
+  const lv = num(tags['building:levels'])
+  return lv ? Math.min(lv, 60) * 3 + 1 : null
+}
+
+/** Altura cuando no hay dato: la mediana de los edificios medidos de la zona, o una por el tipo. */
+export function guessHeight(tags: Record<string, string>, median: number | null): number {
+  const type = tags.building ?? ''
+  if (TINY.test(type)) return 3
+  if (LOW.test(type)) return 7
+  return median ?? 10
+}
+
+interface El { type: string; id: number; nodes?: number[]; geometry?: { lon: number; lat: number }[]; lat?: number; lon?: number; tags?: Record<string, string> }
+
+export function parseOsm(elements: El[]): OsmArea {
+  const ways: Way[] = []
+  const trees: RawTree[] = []
+  const fountains: LngLat[] = []
+  const pending: { tags: Record<string, string>; ring: LngLat[]; h: number | null }[] = []
+  for (const el of elements) {
+    const t = el.tags ?? {}
+    if (el.type === 'node' && el.lon !== undefined && el.lat !== undefined) {
+      if (t.natural === 'tree') {
+        const h = Math.min(num(t.height) ?? 8, 40)
+        const crown = num(t.diameter_crown)
+        trees.push({ p: [el.lon, el.lat], h, r: crown ? Math.min(crown / 2, 12) : crownRadius(h, 0) })
+      } else if (t.amenity === 'drinking_water') fountains.push([el.lon, el.lat])
+      continue
+    }
+    if (el.type !== 'way' || !el.geometry) continue
+    const nodes = el.geometry.map((g) => [g.lon, g.lat] as LngLat)
+    if (t.highway && WALK_RE.test(t.highway) && !BLOCKED.test(t.foot ?? '') && !BLOCKED.test(t.access ?? '')) {
+      ways.push({ ids: el.nodes ?? [], nodes, kind: t.highway })
+    } else if ((t.building && t.building !== 'no') || t['building:part']) {
+      const ring = nodes.length > 1 && nodes[0][0] === nodes.at(-1)![0] && nodes[0][1] === nodes.at(-1)![1] ? nodes.slice(0, -1) : nodes
+      if (ring.length >= 3) pending.push({ tags: t, ring, h: osmHeight(t) })
+    }
+  }
+  const known = pending.map((b) => b.h).filter((h): h is number => h !== null).sort((x, y) => x - y)
+  const median = known.length >= 5 ? known[Math.floor(known.length / 2)] : null
+  const buildings = pending.map((b) => ({ ring: b.ring, h: b.h ?? guessHeight(b.tags, median) }))
+  return { ways, buildings, trees, fountains, measured: known.length }
+}
+
+export async function osmArea(bbox: BBox): Promise<OsmArea> {
+  const q = osmQuery(bbox)
   let lastErr: unknown
   for (const url of OVERPASS) {
     try {
-      const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+      const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(75000) : undefined
+      const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal })
       if (!res.ok) throw new Error(`Overpass ${res.status}`)
       const json = await res.json()
-      return json.elements
-        .filter((el: { type: string; geometry?: unknown }) => el.type === 'way' && el.geometry)
-        .map((el: { nodes: number[]; geometry: { lon: number; lat: number }[]; tags: Record<string, string> }) => ({
-          ids: el.nodes,
-          nodes: el.geometry.map((g) => [g.lon, g.lat] as LngLat),
-          kind: el.tags.highway,
-        }))
+      // Si el servidor se queda sin tiempo, responde con lo que tenga y un aviso: eso no vale.
+      if (typeof json.remark === 'string' && /error/i.test(json.remark)) throw new Error(json.remark)
+      return parseOsm(json.elements)
     } catch (err) {
       lastErr = err
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error('No se pudieron cargar las calles')
+  throw lastErr instanceof Error ? lastErr : new Error('No se pudieron cargar los datos de OpenStreetMap')
 }

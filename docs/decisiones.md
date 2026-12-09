@@ -31,8 +31,8 @@ Registro de las decisiones de producto y técnicas tomadas antes de empezar (dic
 - Sección "Cómo funciona": cálculo, cobertura y calidad, fuentes y licencias, limitaciones y aviso de responsabilidad (no sustituye a los avisos de calor de AEMET), privacidad y accesibilidad.
 
 **v2 — Ampliación**
-- Resto de España en beta: edificios del servicio WFS del Catastro consultado al momento (admite CORS) y árboles de OpenStreetMap. País Vasco y Navarra tienen catastro propio: fuera por ahora.
-- Capa de fuentes de agua y zonas verdes (OpenStreetMap).
+- Resto de España en beta: calles, edificios, árboles y fuentes de OpenStreetMap en una sola consulta a Overpass (ver «v2: datos fuera de Madrid»).
+- Capa de fuentes de agua (OpenStreetMap). Las zonas verdes ya se ven en el mapa base (parques en verde).
 - Vista 3D de edificios (lo primero que se aplaza si no da tiempo).
 - Recordar la última ruta. Sin modo sin conexión completo.
 
@@ -78,3 +78,14 @@ Opciones en el lienzo https://claude.ai/artifact/KvijGNkuDkjyuUs6Pwx3pz (código
 - Hora: «Ahora» o una fecha y hora concretas. Se quitaron «En 1 h» y «En 2 h» porque no aportaban.
 - La raya del panel lo pliega (tocar o deslizar) a una línea de resumen para ver el mapa entero.
 - Botón de centrar: durante la ruta, si mueves el mapa con el dedo deja de seguirte; centrar te devuelve y vuelve a seguirte. Sin ubicación, la vuelve a pedir.
+
+## v2: datos fuera de Madrid (9 dic. 2026)
+
+- **Se descarta el Catastro al momento.** El servicio WFS de edificios admite CORS, pero es demasiado lento para el móvil: una manzana de Sevilla (200 × 250 m) tarda 17 s y pesa 3,7 MB sin comprimir, y un barrio de 1 km² no responde en 2 minutos.
+- **OpenStreetMap en su lugar.** En España los edificios de OSM se importaron del Catastro, y muchos llevan el número de plantas. Una sola consulta a Overpass trae calles, edificios, árboles y fuentes: 1 km² del centro de Sevilla, unos 400 KB y 30 s. Allí había 2.900 edificios (un tercio con plantas) y 1.400 árboles.
+- **Altura:** la etiqueta `height`; si no, plantas × 3 m + 1 m. Si no hay ninguna de las dos, la mediana de los edificios medidos de la zona (con al menos 5) o una por el tipo: casa 7 m, garaje o caseta 3 m y el resto 10 m.
+- **Árboles:** altura de OSM o 8 m; copa por `diameter_crown` o con la misma fórmula que en Madrid.
+- **Servidores:** tres de Overpass por orden, cada uno con 75 s de espera como máximo. Una respuesta con aviso de error (se quedó sin tiempo) cuenta como fallo.
+- El indicador dice «Datos estimados (beta)». Si el cálculo pasa de 5 s, el panel explica que fuera de Madrid puede tardar hasta un minuto.
+- **Fuentes de agua:** en Madrid salen del extracto de OSM y van en las teselas (2.588); fuera, de la misma consulta. Se marcan en el mapa desde el zoom 14 y el panel dice cuántas hay cerca de la ruta.
+- **Vista 3D:** aplazada.

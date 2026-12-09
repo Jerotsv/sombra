@@ -66,7 +66,7 @@ const STYLE = { version: 8, sources: { openmaptiles: { type: 'vector' } }, layer
 const result: RouteResult = {
   segments: [{ coords: [[-3.7038, 40.4168], [-3.705, 40.416]], shade: 1 }, { coords: [[-3.705, 40.416], [-3.7074, 40.4155]], shade: 0 }],
   shortest: [[-3.7038, 40.4168], [-3.7074, 40.4155]],
-  length: 320, shadePct: 60, shortLength: 300, shortShadePct: 40, sunUp: true, quality: 'full', overlay: null,
+  length: 320, shadePct: 60, shortLength: 300, shortShadePct: 40, sunUp: true, quality: 'full', fountains: [], overlay: null,
 }
 
 beforeEach(() => {
@@ -93,7 +93,7 @@ describe('mapa', () => {
   it('añade las capas de ruta, sombra y puntos cuando el mapa termina de cargar', async () => {
     await renderMap()
     await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
-    for (const id of ['shade', 'short', 'route-casing', 'route', 'points']) expect(maps[0].getLayer(id), id).toBeTruthy()
+    for (const id of ['shade', 'short', 'route-casing', 'route', 'fountains', 'points']) expect(maps[0].getLayer(id), id).toBeTruthy()
     // la sombra va por debajo de las etiquetas
     const ids = maps[0].layers.map((l) => l.id)
     expect(ids.indexOf('shade')).toBeLessThan(ids.indexOf('label'))
@@ -109,6 +109,17 @@ describe('mapa', () => {
     expect(routeData.features).toHaveLength(2)
     expect(routeData.features.map((f: { properties: { shade: number } }) => f.properties.shade)).toEqual([1, 0])
     expect(m.getSource('short')!.setData.mock.calls.at(-1)![0].geometry.coordinates).toEqual(result.shortest)
+  })
+
+  it('marca las fuentes de agua de la zona de la ruta y las quita al borrarla', async () => {
+    const { rerender } = await renderMap()
+    await waitFor(() => expect(maps[0]?.getLayer('fountains')).toBeTruthy())
+    rerender({ result: { ...result, fountains: [[-3.704, 40.4165], [-3.705, 40.416]] } })
+    const src = maps[0].getSource('fountains')!
+    await waitFor(() => expect(src.setData.mock.calls.at(-1)?.[0].features).toHaveLength(2))
+    expect(src.setData.mock.calls.at(-1)![0].features[0].geometry.coordinates).toEqual([-3.704, 40.4165])
+    rerender({ result: null })
+    await waitFor(() => expect(src.setData.mock.calls.at(-1)![0].features).toHaveLength(0))
   })
 
   it('si la ruta llega antes de que cargue el mapa, se dibuja igualmente', async () => {

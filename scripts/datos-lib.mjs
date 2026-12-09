@@ -43,14 +43,14 @@ export function crownRadius(h, perimeterCm) {
 /** Número del CSV del Ayuntamiento, que usa coma decimal ("0,5"). NaN si está vacío. */
 export const parseNum = (s) => parseFloat(String(s ?? '').replace(',', '.'))
 
-/** Teselas en memoria: edificios (b), árboles (t) y calles (w). */
+/** Teselas en memoria: edificios (b), árboles (t), calles (w) y fuentes (f). */
 export class TileSet {
   constructor() { this.tiles = new Map() }
 
   tile(i, j) {
     const key = `${i}_${j}`
     let t = this.tiles.get(key)
-    if (!t) this.tiles.set(key, (t = { i, j, b: [], t: [], w: [] }))
+    if (!t) this.tiles.set(key, (t = { i, j, b: [], t: [], w: [], f: [] }))
     return t
   }
 
@@ -74,6 +74,12 @@ export class TileSet {
       Math.round(Math.min(h, 40) * 10),
       Math.round(crownRadius(h, perimeterCm) * 10),
     ])
+  }
+
+  /** Fuente de agua potable. */
+  addFountain(lon, lat) {
+    const t = this.tile(Math.floor(lon / CELL), Math.floor(lat / CELL))
+    t.f.push([Math.round((lon - t.i * CELL) / UNIT), Math.round((lat - t.j * CELL) / UNIT)])
   }
 
   /**
@@ -106,7 +112,7 @@ export class TileSet {
   /** Archivos a escribir: { 'i_j.json': contenido, ..., 'index.json': índice }. */
   files(updated) {
     const out = {}
-    for (const [key, t] of this.tiles) out[`${key}.json`] = JSON.stringify({ b: t.b, t: t.t, w: t.w })
+    for (const [key, t] of this.tiles) out[`${key}.json`] = JSON.stringify(t.f.length ? { b: t.b, t: t.t, w: t.w, f: t.f } : { b: t.b, t: t.t, w: t.w })
     out['index.json'] = JSON.stringify({ cell: CELL, unit: UNIT, updated, tiles: [...this.tiles.keys()].sort() })
     return out
   }

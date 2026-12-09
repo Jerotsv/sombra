@@ -13,7 +13,9 @@
 | [Photon](https://photon.komoot.io) | Búsqueda de direcciones (en tiempo real) | Datos de OpenStreetMap |
 | [Nominatim](https://nominatim.org) | Búsqueda de respaldo si Photon tarda más de 2,5 s, y dirección de «Mi ubicación» | Datos de OpenStreetMap |
 
-Fuera de Madrid, las calles se piden en tiempo real a [Overpass](https://overpass-api.de) (OpenStreetMap). En esas zonas no hay datos de edificios, y la app lo indica con «Sin datos de edificios aquí».
+Fuera de Madrid (beta), las calles, los edificios, los árboles y las fuentes se piden al momento a [Overpass](https://overpass-api.de) (OpenStreetMap, ODbL). La altura de cada edificio sale de `height` o `building:levels`; si no hay, se estima con la mediana de los de alrededor. La app lo indica con «Datos estimados (beta)».
+
+Las fuentes de agua potable de Madrid (`amenity=drinking_water`) salen del mismo extracto de OpenStreetMap que las calles y van en las teselas (campo `f`).
 
 ## Transformaciones
 

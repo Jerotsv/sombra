@@ -25,7 +25,7 @@ vi.mock('./lib/geocode', () => ({
 
 import App from './App'
 
-const result: RouteResult = { segments: [], shortest: [], length: 800, shadePct: 75, shortLength: 700, shortShadePct: 50, sunUp: true, quality: 'full', overlay: null }
+const result: RouteResult = { segments: [], shortest: [], length: 800, shadePct: 75, shortLength: 700, shortShadePct: 50, sunUp: true, quality: 'full', fountains: [], overlay: null }
 
 const HERE = { coords: { longitude: -3.7038, latitude: 40.4168 } } as GeolocationPosition
 const fail = (code: number) => ({ code, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }) as GeolocationPositionError

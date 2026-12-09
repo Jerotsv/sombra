@@ -1,4 +1,4 @@
-import { forwardRef, useRef, useState } from 'react'
+import { forwardRef, useEffect, useRef, useState } from 'react'
 import type { Dict } from '../i18n'
 import type { RouteResult } from '../lib/engine'
 import { WALK_M_PER_MIN } from '../lib/engine'
@@ -36,6 +36,15 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
   const chip = (on: boolean) =>
     `h-9 shrink-0 rounded-[10px] border-[1.5px] px-3 text-sm whitespace-nowrap transition-colors ${on ? 'border-sun bg-sun font-bold text-slate-deep' : 'border-slate-line font-medium text-on-slate'}`
   const [collapsed, setCollapsed] = useState(false)
+  // Si el cálculo tarda (fuera de Madrid se descargan los edificios), se explica por qué.
+  const [slow, setSlow] = useState(false)
+  const busy = !!p.hasDestination && !p.error && (!p.result || p.loading)
+  useEffect(() => {
+    setSlow(false)
+    if (!busy) return
+    const id = setTimeout(() => setSlow(true), 5000)
+    return () => clearTimeout(id)
+  }, [busy])
   const dragFrom = useRef<number | null>(null)
   const swiped = useRef(false)
   const sunMin = result ? Math.round(((100 - result.shortShadePct) / 100) * result.shortLength / WALK_M_PER_MIN - ((100 - result.shadePct) / 100) * result.length / WALK_M_PER_MIN) : 0
@@ -126,7 +135,7 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
           ) : !result || p.loading ? (
             <p aria-live="polite" className="flex items-center gap-3 py-4 text-[15px] text-mist">
               <span className="size-4 animate-spin rounded-full border-2 border-sun border-t-transparent motion-reduce:animate-none" />
-              {d.calculating}
+              {slow ? d.calculatingSlow : d.calculating}
             </p>
           ) : (
             <>
@@ -151,6 +160,12 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
                   <span className="h-1.5 overflow-hidden rounded-full bg-slate-deep"><span className="block h-full bg-[#8A9BA8]" style={{ width: `${result.shortShadePct}%` }} /></span>
                   <span className="text-mist">{result.shortShadePct} %{sunMin > 0 ? ` · ${d.lessSun(sunMin)}` : ''}</span>
                 </div>
+              )}
+              {result.fountains.length > 0 && (
+                <p className="flex items-center gap-2 text-[13px] text-mist">
+                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-[#6FA8D6] ring-1 ring-on-slate/70" />
+                  {d.fountains(result.fountains.length)}
+                </p>
               )}
               {p.showWinterHint && (
                 <p className="text-[13px] text-mist">

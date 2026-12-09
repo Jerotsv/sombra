@@ -21,15 +21,15 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
       ]] },
       { h: 'Cobertura y calidad de los datos', body: [
         'El indicador del panel resume los datos de la zona de la ruta:',
-        ['Datos completos: edificios con altura y árboles (municipio de Madrid).', 'Datos parciales: solo una parte de la zona tiene datos de edificios.', 'Sin datos de edificios: la ruta se calcula, pero sin sombras fiables.'],
+        ['Datos completos: edificios del Catastro con su número de plantas y el inventario de árboles del Ayuntamiento (municipio de Madrid).', 'Datos estimados (beta): resto de España. Edificios, árboles y fuentes de OpenStreetMap. Cuando un edificio no tiene altura, se estima con la de los edificios de alrededor; por eso la sombra es menos fiable.', 'Sin datos de edificios: la ruta se calcula, pero sin sombras fiables.'],
       ] },
       { h: 'Limitaciones', body: [
-        'La sombra es una estimación. No tiene en cuenta toldos, soportales, obras, nubes, ni árboles plantados o talados después de la última actualización. La altura de los edificios se estima por su número de plantas.',
+        'La sombra es una estimación. No tiene en cuenta toldos, soportales, obras, nubes, ni árboles plantados o talados después de la última actualización. La altura de los edificios se estima por su número de plantas. Las fuentes de agua son las que hay en OpenStreetMap: puede faltar alguna o no funcionar.',
         'Sombra no sustituye a los avisos por calor de AEMET ni a las recomendaciones sanitarias. Con calor extremo, evita las horas centrales del día, bebe agua y busca lugares frescos.',
       ] },
       { h: 'Privacidad', body: [
         'Tu ubicación solo se usa en tu dispositivo para calcular la ruta: no se guarda ni se envía a ningún servidor propio.',
-        'Para buscar direcciones se consulta Photon (komoot) y, si tarda, Nominatim (OpenStreetMap), que también da la dirección de «Mi ubicación». Para descargar las calles de la zona, Overpass (OpenStreetMap). Estos servicios reciben el texto buscado o el área del mapa, no quién eres.',
+        'Para buscar direcciones se consulta Photon (komoot) y, si tarda, Nominatim (OpenStreetMap), que también da la dirección de «Mi ubicación». Fuera de Madrid, para descargar las calles, los edificios y los árboles de la zona, Overpass (OpenStreetMap). Estos servicios reciben el texto buscado o el área del mapa, no quién eres.',
         'Las visitas se cuentan con GoatCounter: de forma anónima, sin cookies y sin guardar datos personales.',
       ] },
       { h: 'Accesibilidad', body: [
@@ -38,7 +38,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
     ],
     sourcesTitle: 'Fuentes y licencias',
     sources: [
-      { name: 'OpenStreetMap', what: 'Calles, caminos y mapa base', license: '© colaboradores de OpenStreetMap, licencia ODbL', url: 'https://www.openstreetmap.org/copyright' },
+      { name: 'OpenStreetMap', what: 'Calles, fuentes de agua y mapa base; fuera de Madrid, también edificios y árboles', license: '© colaboradores de OpenStreetMap, licencia ODbL', url: 'https://www.openstreetmap.org/copyright' },
       { name: 'OpenFreeMap / OpenMapTiles', what: 'Teselas del mapa base', license: '© OpenMapTiles', url: 'https://openfreemap.org' },
       { name: 'Dirección General del Catastro', what: 'Edificios y número de plantas (INSPIRE)', license: '© Dirección General del Catastro', url: 'https://www.catastro.hacienda.gob.es' },
       { name: 'Ayuntamiento de Madrid', what: 'Inventario de arbolado', license: 'Fuente: Ayuntamiento de Madrid – datos.madrid.es (CC BY 4.0)', url: 'https://datos.madrid.es' },
@@ -67,15 +67,15 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
       ]] },
       { h: 'Coverage and data quality', body: [
         'The panel indicator sums up the data around the route:',
-        ['Full data: buildings with height and trees (city of Madrid).', 'Partial data: only part of the area has building data.', 'No building data: the route is calculated, but without reliable shade.'],
+        ['Full data: Cadastre buildings with their number of floors and the city tree inventory (city of Madrid).', 'Estimated data (beta): rest of Spain. Buildings, trees and fountains from OpenStreetMap. When a building has no height, it is estimated from the buildings around it, so shade is less reliable.', 'No building data: the route is calculated, but without reliable shade.'],
       ] },
       { h: 'Limitations', body: [
-        'Shade is an estimate. It does not account for awnings, arcades, roadworks, clouds, or trees planted or removed after the last update. Building height is estimated from the number of floors.',
+        'Shade is an estimate. It does not account for awnings, arcades, roadworks, clouds, or trees planted or removed after the last update. Building height is estimated from the number of floors. Drinking fountains are the ones mapped in OpenStreetMap: some may be missing or out of order.',
         'Sombra does not replace AEMET heat warnings or health advice. In extreme heat, avoid the middle of the day, drink water and look for cool places.',
       ] },
       { h: 'Privacy', body: [
         'Your location is only used on your device to calculate the route: it is not stored or sent to any server of ours.',
-        'Address search uses Photon (komoot) and, if it is slow, Nominatim (OpenStreetMap), which also gives the address of «My location». Street data comes from Overpass (OpenStreetMap). They receive the search text or the map area, not who you are.',
+        'Address search uses Photon (komoot) and, if it is slow, Nominatim (OpenStreetMap), which also gives the address of «My location». Outside Madrid, streets, buildings and trees for the area come from Overpass (OpenStreetMap). They receive the search text or the map area, not who you are.',
         'Visits are counted with GoatCounter: anonymously, without cookies and without storing personal data.',
       ] },
       { h: 'Accessibility', body: [
@@ -84,7 +84,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
     ],
     sourcesTitle: 'Sources and licences',
     sources: [
-      { name: 'OpenStreetMap', what: 'Streets, paths and base map', license: '© OpenStreetMap contributors, ODbL', url: 'https://www.openstreetmap.org/copyright' },
+      { name: 'OpenStreetMap', what: 'Streets, drinking fountains and base map; outside Madrid, buildings and trees too', license: '© OpenStreetMap contributors, ODbL', url: 'https://www.openstreetmap.org/copyright' },
       { name: 'OpenFreeMap / OpenMapTiles', what: 'Base map tiles', license: '© OpenMapTiles', url: 'https://openfreemap.org' },
       { name: 'Dirección General del Catastro', what: 'Buildings and floor counts (INSPIRE)', license: '© Dirección General del Catastro', url: 'https://www.catastro.hacienda.gob.es' },
       { name: 'Ayuntamiento de Madrid', what: 'Tree inventory', license: 'Source: Ayuntamiento de Madrid – datos.madrid.es (CC BY 4.0)', url: 'https://datos.madrid.es' },

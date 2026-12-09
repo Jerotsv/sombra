@@ -2,7 +2,7 @@
 import { bboxAround, LocalProjection, type BBox, type LngLat, type XY } from './geo'
 import { sunAt } from './sun'
 import { ShadeGrid, castShadows, type Building, type Tree } from './shade'
-import { madridFeatures, walkableWays, type RawBuilding, type RawTree, type Way } from './data'
+import { madridFeatures, osmArea, type RawBuilding, type RawTree, type Way } from './data'
 import { routeFor, nearestNode, mainNetwork, segmentShade, sideOffset, type Graph, type Mode, type Path } from './route'
 
 export interface RouteRequest { from: LngLat; to: LngLat; time: number; mode: Mode }
@@ -16,23 +16,29 @@ export interface RouteResult {
   shortShadePct: number
   sunUp: boolean
   quality: Quality
+  /** Fuentes de agua potable de la zona de la ruta. */
+  fountains: LngLat[]
   overlay: { png: Blob; corners: [LngLat, LngLat, LngLat, LngLat] } | null
 }
 
 export const WALK_M_PER_MIN = 80
 
-interface Area { key: string; bbox: BBox; ways: Way[]; buildings: RawBuilding[]; trees: RawTree[]; quality: Quality }
+interface Area { key: string; bbox: BBox; ways: Way[]; buildings: RawBuilding[]; trees: RawTree[]; fountains: LngLat[]; quality: Quality }
 let area: Area | null = null
 
 async function loadArea(bbox: BBox): Promise<Area> {
   const key = bbox.map((v) => v.toFixed(4)).join(',')
   if (area && area.key === key) return area
   const madrid = await madridFeatures(bbox)
-  const ratio = madrid.covered / madrid.total
-  // En Madrid las calles vienen precalculadas; fuera, se piden a Overpass (OpenStreetMap).
-  const ways = ratio >= 0.6 ? madrid.ways : await walkableWays(bbox)
-  const quality: Quality = ratio >= 0.6 ? 'full' : ratio > 0 ? 'partial' : 'none'
-  area = { key, bbox, ways, buildings: madrid.buildings, trees: madrid.trees, quality }
+  if (madrid.covered / madrid.total >= 0.6) {
+    // Madrid: todo viene precalculado (Catastro, arbolado del Ayuntamiento y OpenStreetMap).
+    area = { key, bbox, ways: madrid.ways, buildings: madrid.buildings, trees: madrid.trees, fountains: madrid.fountains, quality: 'full' }
+    return area
+  }
+  // Resto de España (beta): todo sale de OpenStreetMap en una sola consulta.
+  const osm = await osmArea(bbox)
+  const quality: Quality = osm.buildings.length === 0 ? 'none' : 'partial'
+  area = { key, bbox, ways: osm.ways, buildings: osm.buildings, trees: osm.trees, fountains: osm.fountains, quality }
   return area
 }
 
@@ -123,6 +129,7 @@ export async function computeRoute(req: RouteRequest, shadeRgba: [number, number
     shortShadePct: sun.up ? pct(r.shortest) : 100,
     sunUp: sun.up,
     quality: a.quality,
+    fountains: a.fountains.filter(([x, y]) => x >= bbox[0] && x <= bbox[2] && y >= bbox[1] && y <= bbox[3]),
     overlay: png ? { png, corners } : null,
   }
 }

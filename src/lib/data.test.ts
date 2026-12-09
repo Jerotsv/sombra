@@ -42,6 +42,18 @@ describe('teselas de Madrid', () => {
     expect(f.ways[0].kind).toBe('tertiary')
     expect(f.ways[0].ids[0]).toBe(toGlobal(-3.7033, 40.4160).join(','))
     expect(f.covered).toBe(f.total)
+    expect(f.fountains).toEqual([])
+  })
+
+  it('descodifica las fuentes', async () => {
+    const ts = new TileSet()
+    ts.addFountain(-3.7032, 40.4161)
+    serve(ts)
+    const { madridFeatures } = await load()
+    const f = await madridFeatures(around(-3.7031, 40.4161, 0.0004))
+    expect(f.fountains).toHaveLength(1)
+    expect(f.fountains[0][0]).toBeCloseTo(-3.7032, 6)
+    expect(f.fountains[0][1]).toBeCloseTo(40.4161, 6)
   })
 
   it('la misma calle partida en dos teselas comparte el nodo del borde', async () => {
@@ -82,14 +94,72 @@ describe('teselas de Madrid', () => {
   })
 })
 
-describe('calles fuera de Madrid (Overpass)', () => {
-  const overpassJson = { elements: [{ type: 'way', nodes: [1, 2], tags: { highway: 'footway' }, geometry: [{ lon: 2.17, lat: 41.38 }, { lon: 2.171, lat: 41.38 }] }, { type: 'node' }] }
+describe('fuera de Madrid: OpenStreetMap (Overpass)', () => {
+  const street = { type: 'way', id: 9, nodes: [1, 2], tags: { highway: 'footway' }, geometry: [{ lon: 2.17, lat: 41.38 }, { lon: 2.171, lat: 41.38 }] }
+  const overpassJson = { elements: [street, { type: 'node' }] }
+  const square = (lon: number, tags: Record<string, string>, id = 1) => ({
+    type: 'way', id, tags,
+    geometry: [{ lon, lat: 41.38 }, { lon: lon + 0.0001, lat: 41.38 }, { lon: lon + 0.0001, lat: 41.3801 }, { lon, lat: 41.38 }],
+  })
+
+  it('una sola consulta pide calles, edificios, árboles y fuentes', async () => {
+    const { osmQuery } = await load()
+    const q = osmQuery([2.16, 41.37, 2.18, 41.39])
+    for (const part of ['way["highway"', 'way["building"]', 'way["building:part"]', 'node["natural"="tree"]', 'node["amenity"="drinking_water"]', '(41.37,2.16,41.39,2.18)']) expect(q).toContain(part)
+  })
 
   it('lee las vías de la respuesta', async () => {
     serve(new TileSet(), { 'overpass-api.de': () => new Response(JSON.stringify(overpassJson)) })
-    const { walkableWays } = await load()
-    const ways = await walkableWays(around(2.17, 41.38))
-    expect(ways).toEqual([{ ids: [1, 2], nodes: [[2.17, 41.38], [2.171, 41.38]], kind: 'footway' }])
+    const { osmArea } = await load()
+    const a = await osmArea(around(2.17, 41.38))
+    expect(a.ways).toEqual([{ ids: [1, 2], nodes: [[2.17, 41.38], [2.171, 41.38]], kind: 'footway' }])
+  })
+
+  it('descarta las vías prohibidas a pie y las que no son para andar', async () => {
+    const { parseOsm } = await load()
+    const a = parseOsm([
+      { ...street, tags: { highway: 'footway', access: 'private' } },
+      { ...street, tags: { highway: 'motorway' } },
+      { ...street, tags: { highway: 'residential', foot: 'no' } },
+    ])
+    expect(a.ways).toHaveLength(0)
+  })
+
+  it('altura del edificio: la etiqueta height, si no las plantas', async () => {
+    const { osmHeight } = await load()
+    expect(osmHeight({ building: 'yes', height: '21.5' })).toBe(21.5)
+    expect(osmHeight({ building: 'yes', height: '12 m' })).toBe(12)
+    expect(osmHeight({ building: 'yes', 'building:levels': '5' })).toBe(16)
+    expect(osmHeight({ building: 'yes' })).toBeNull()
+  })
+
+  it('sin altura, usa la mediana de los edificios medidos de la zona', async () => {
+    const { parseOsm } = await load()
+    const measured = [3, 4, 5, 5, 6].map((lv, i) => square(2.17 + i * 0.001, { building: 'yes', 'building:levels': String(lv) }, i))
+    const a = parseOsm([...measured, square(2.18, { building: 'apartments' }, 99)])
+    expect(a.buildings).toHaveLength(6)
+    expect(a.buildings[5].h).toBe(16) // mediana: 5 plantas
+    expect(a.buildings[5].ring).toHaveLength(3) // sin repetir el primer punto
+    expect(a.measured).toBe(5)
+  })
+
+  it('con pocos edificios medidos, estima por el tipo', async () => {
+    const { parseOsm } = await load()
+    const a = parseOsm([square(2.17, { building: 'house' }), square(2.171, { building: 'garage' }), square(2.172, { building: 'yes' })])
+    expect(a.buildings.map((b) => b.h)).toEqual([7, 3, 10])
+  })
+
+  it('lee árboles y fuentes', async () => {
+    const { parseOsm } = await load()
+    const a = parseOsm([
+      { type: 'node', id: 1, lon: 2.17, lat: 41.38, tags: { natural: 'tree', height: '12' } },
+      { type: 'node', id: 2, lon: 2.171, lat: 41.38, tags: { natural: 'tree', diameter_crown: '6' } },
+      { type: 'node', id: 3, lon: 2.172, lat: 41.38, tags: { amenity: 'drinking_water' } },
+    ])
+    expect(a.trees[0]).toMatchObject({ p: [2.17, 41.38], h: 12 })
+    expect(a.trees[0].r).toBeGreaterThan(1)
+    expect(a.trees[1]).toMatchObject({ h: 8, r: 3 })
+    expect(a.fountains).toEqual([[2.172, 41.38]])
   })
 
   it('si el primer servidor está saturado, prueba el segundo', async () => {
@@ -97,17 +167,29 @@ describe('calles fuera de Madrid (Overpass)', () => {
       'overpass-api.de': () => new Response('# 502 Gateway Timeout', { status: 502 }),
       'private.coffee': () => new Response(JSON.stringify(overpassJson)),
     })
-    const { walkableWays } = await load()
-    expect(await walkableWays(around(2.17, 41.38))).toHaveLength(1)
+    const { osmArea } = await load()
+    expect((await osmArea(around(2.17, 41.38))).ways).toHaveLength(1)
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('si los dos fallan, da un error', async () => {
-    serve(new TileSet(), {
+  it('una respuesta a medias (se quedó sin tiempo) no vale: prueba el siguiente', async () => {
+    const fetchMock = serve(new TileSet(), {
+      'overpass-api.de': () => new Response(JSON.stringify({ elements: [], remark: 'runtime error: Query timed out in "query" at line 1' })),
+      'private.coffee': () => new Response(JSON.stringify(overpassJson)),
+    })
+    const { osmArea } = await load()
+    expect((await osmArea(around(2.17, 41.38))).ways).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('si todos fallan, da un error', async () => {
+    const fetchMock = serve(new TileSet(), {
       'overpass-api.de': () => new Response('busy', { status: 502 }),
       'private.coffee': () => new Response('<?xml version="1.0"?><osm/>'),
+      'kumi.systems': () => new Response('busy', { status: 504 }),
     })
-    const { walkableWays } = await load()
-    await expect(walkableWays(around(2.17, 41.38))).rejects.toThrow()
+    const { osmArea } = await load()
+    await expect(osmArea(around(2.17, 41.38))).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 })
