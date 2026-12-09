@@ -12,8 +12,8 @@ Registro de las decisiones de producto y técnicas tomadas antes de empezar (dic
 | Dispositivo | Móvil primero; en escritorio, mapa grande y panel lateral | Se usa en la calle |
 | Idiomas | Español e inglés | Turistas en verano y reclutadores internacionales |
 | Tema | Claro y oscuro automático según el sistema | |
-| Origen de la ruta | "Mi ubicación" por defecto (con permiso); si no, buscador | La ubicación no sale del dispositivo |
-| Hora | "Ahora" por defecto, accesos "en 1 h" y "en 2 h", selector de fecha y hora. En invierno, sugerencia de probar un día de julio | La sombra depende de la hora y del día del año |
+| Origen de la ruta | "Mi ubicación" por defecto (con permiso); si no, buscador | La ruta se calcula en el dispositivo. Para mostrar la dirección de «Mi ubicación» se consulta Nominatim con la posición redondeada a unos 11 m |
+| Hora | "Ahora" por defecto y selector de fecha y hora (los accesos "en 1 h" y "en 2 h" se quitaron, ver «Interfaz»). En invierno, sugerencia de probar un día de julio | La sombra depende de la hora y del día del año |
 | Sombra frente a distancia | Tres modos: Más corta · Equilibrada (por defecto) · Máxima sombra. Rodeo máximo +30 %. Comparación siempre visible ("+4 min, 72 % de sombra frente al 31 %") | Tres posiciones se entienden mejor que un deslizador |
 | Indexable | Sí (al contrario que el portfolio) | Que la encuentren buscando "ruta con sombra Madrid" |
 | Estadísticas | GoatCounter, sin cookies ni banner | Coherente con la privacidad |
@@ -122,3 +122,24 @@ Petición del autor tras probarla: al pulsar «Empezar ruta», el punto debía c
 - El motor reutiliza la zona ya descargada y no genera la imagen de sombras: solo devuelve el % de sombra y la longitud (`computeAtTime`).
 - Diseño elegido entre tres bocetos (fila de horas, barras, sugerencia): **una sugerencia** («Si sales a las 21:00, irás un 85 % a la sombra», con «Salir a las 21:00») que solo aparece si otra hora gana al menos 10 puntos. «Ver otras horas» abre **barras** por hora; tocar una calcula la ruta a esa hora.
 - La lógica de elegir la mejor hora está en `src/lib/when.ts`.
+
+## Revisión general (9 dic. 2026)
+
+Repaso de todo el código antes de darlo por terminado. Lo que cambió y por qué:
+
+| Tema | Decisión | Por qué |
+|---|---|---|
+| Fallos de red | Una tesela o el índice que fallan no se recuerdan: la ruta da «No se han podido descargar los datos» y el siguiente intento los vuelve a pedir | Antes, un corte de red dejaba la zona sin edificios toda la sesión, sin avisar |
+| Límites | Rutas de hasta 8 km en línea recta; origen y destino a menos de 25 m son «el mismo sitio»; Overpass, como mucho 2 min y medio | Más lejos no es un paseo y la zona no cabe en la memoria del móvil |
+| GPS impreciso | Una lectura con más de 50 m de error no cambia nada: ni «Has llegado» ni «Te has salido» | Dentro de un edificio la ubicación por Wi-Fi da saltos de cientos de metros |
+| Sombra de los árboles | Elipse que se alarga con el sol bajo, en vez de un círculo | Es la forma real de la sombra de una copa |
+| Calles peatonales | Con dos lados también en Madrid, igual que fuera | Las dos fuentes de datos daban rutas distintas para la misma calle |
+| Código de la interfaz | La lógica con estado en hooks (`src/hooks`); lo que enseña el panel sale de una función sin efectos (`sheetState`) | App.tsx tenía 330 líneas con todo mezclado; ahora cada pieza se prueba sola |
+| Errores | Se guardan como código y se traducen al mostrarlos | Al cambiar de idioma, el error se quedaba en el idioma anterior |
+| Lectores de pantalla | Una sola zona de avisos, siempre presente; «Te has salido» y los errores, como alerta | Los avisos que aparecían y desaparecían a veces no se leían, o se leían dos veces |
+| Actualizaciones de la app | La versión nueva se instala por detrás y se usa al volver a abrirla | Antes la página se recargaba sola, también a mitad de una ruta |
+| Seguridad | Política de seguridad (CSP) en la web publicada: solo scripts propios y el contador; datos solo de los servicios que se usan | Si alguien colara un script, no podría enviar datos a otro sitio |
+| Datos mensuales | Descargas con reintentos y sin archivos a medias; si alguna fuente llega con menos de la mitad de lo normal, no se publica | Mejor seguir con los datos del mes anterior que publicar un Madrid sin árboles |
+| Revisión automática | ESLint (TypeScript y reglas de los hooks de React) y comprobación de tipos en GitHub Actions; Dependabot avisa de versiones nuevas una vez al mes | Errores que los tests no ven |
+| Dependencias | Vite, Vitest y React tienen versiones mayores nuevas; no se actualizan en esta revisión | Cambiar de versión mayor es un trabajo aparte, con sus propias pruebas |
+| Tareas programadas | GitHub desactiva el «cron» mensual si el repositorio pasa 60 días sin cambios: se reactiva en Actions | Si no, los datos dejan de actualizarse sin avisar |

@@ -16,6 +16,6 @@ describe('publicación', () => {
 
   it('las visitas se cuentan con el contador del autor en GoatCounter', () => {
     expect(html).toContain('data-goatcounter="https://jerots.goatcounter.com/count"')
-    expect(html).toContain('src="//gc.zgo.at/count.js"')
+    expect(html).toContain('src="https://gc.zgo.at/count.js"')
   })
 })

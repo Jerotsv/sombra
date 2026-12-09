@@ -25,7 +25,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
         ['Datos completos: edificios del Catastro con su número de plantas y el inventario de árboles del Ayuntamiento (municipio de Madrid).', 'Datos estimados (beta): resto de España. Edificios, árboles y fuentes de OpenStreetMap. Cuando un edificio no tiene altura, se estima con la de los edificios de alrededor; por eso la sombra es menos fiable.', 'Sin datos de edificios: la ruta se calcula, pero sin sombras fiables.'],
       ] },
       { h: 'Limitaciones', body: [
-        'La sombra es una estimación. No tiene en cuenta toldos, soportales, obras, nubes, ni árboles plantados o talados después de la última actualización. La altura de los edificios se estima por su número de plantas. Las fuentes de agua potable son las que hay en OpenStreetMap (no incluye las decorativas): puede faltar alguna o no funcionar.',
+        'La sombra es una estimación. No tiene en cuenta toldos, soportales, obras, nubes, ni árboles plantados o talados después de la última actualización. La altura de los edificios se estima por su número de plantas. Las fuentes de agua potable son las que hay en OpenStreetMap (no incluye las decorativas): puede faltar alguna o no funcionar. Las rutas pueden medir hasta 8 km en línea recta.',
         'Sombra no sustituye a los avisos por calor de AEMET ni a las recomendaciones sanitarias. Con calor extremo, evita las horas centrales del día, bebe agua y busca lugares frescos.',
       ] },
       { h: 'Privacidad', body: [
@@ -73,7 +73,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
         ['Full data: Cadastre buildings with their number of floors and the city tree inventory (city of Madrid).', 'Estimated data (beta): rest of Spain. Buildings, trees and fountains from OpenStreetMap. When a building has no height, it is estimated from the buildings around it, so shade is less reliable.', 'No building data: the route is calculated, but without reliable shade.'],
       ] },
       { h: 'Limitations', body: [
-        'Shade is an estimate. It does not account for awnings, arcades, roadworks, clouds, or trees planted or removed after the last update. Building height is estimated from the number of floors. Drinking fountains are the ones mapped in OpenStreetMap (decorative fountains are not included): some may be missing or out of order.',
+        'Shade is an estimate. It does not account for awnings, arcades, roadworks, clouds, or trees planted or removed after the last update. Building height is estimated from the number of floors. Drinking fountains are the ones mapped in OpenStreetMap (decorative fountains are not included): some may be missing or out of order. Routes can be up to 8 km in a straight line.',
         'Sombra does not replace AEMET heat warnings or health advice. In extreme heat, avoid the middle of the day, drink water and look for cool places.',
       ] },
       { h: 'Privacy', body: [

@@ -139,3 +139,26 @@ export function parseFloors(line) {
   if (f === -1) return null
   return parseInt(line.slice(f + tag.length), 10) || 0
 }
+
+/**
+ * Índice de las columnas de la cabecera de un CSV. Si falta alguna de las necesarias (el Ayuntamiento
+ * cambió el formato), falla con un mensaje claro en vez de generar datos vacíos.
+ */
+export function csvColumns(headerLine, required, sep = ';') {
+  const head = Object.fromEntries(headerLine.split(sep).map((h, i) => [h.replace(/^\uFEFF/, '').trim(), i]))
+  const missing = required.filter((c) => !(c in head))
+  if (missing.length) throw new Error(`Faltan columnas en el CSV: ${missing.join(', ')}`)
+  return head
+}
+
+/**
+ * Mínimos para Madrid, en torno a la mitad de lo que hay (dic. 2026: 555 431 edificios, 784 796 árboles,
+ * 371 609 calles, 2588 fuentes, 4397 teselas). Por debajo, la descarga salió mal y no se publica.
+ */
+export const MINIMUMS = { edificios: 250000, árboles: 350000, calles: 150000, fuentes: 1000, teselas: 3000 }
+
+/** Comprueba los recuentos; si alguno no llega al mínimo, falla (GitHub Actions no publica). */
+export function checkMinimums(counts, minimums = MINIMUMS) {
+  const low = Object.entries(minimums).filter(([k, min]) => !(counts[k] >= min))
+  if (low.length) throw new Error('Datos incompletos: ' + low.map(([k, min]) => `${k} ${counts[k] ?? 0} (mínimo ${min})`).join(', '))
+}

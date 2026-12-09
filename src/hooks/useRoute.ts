@@ -36,6 +36,7 @@ export function useRoute(input: RouteInput) {
   const toKey = input.to?.join() ?? null
   const shadeKey = input.shade.join()
 
+  // Solo recalcula cuando cambian estas claves; origen, destino y lo demás se leen de `latest`.
   useEffect(() => {
     const { from, to, mode, time, shade } = latest.current
     if (!fromKey || !from || !to) { setResult(null); setRouteReq(null); setError(null); setLoading(false); return }
@@ -52,7 +53,7 @@ export function useRoute(input: RouteInput) {
       })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [fromKey, toKey, input.time, input.mode, input.reroute, shadeKey]) // eslint-disable-line react-hooks/exhaustive-deps -- lo demás se lee de `latest`
+  }, [fromKey, toKey, input.time, input.mode, input.reroute, shadeKey])
 
   return { result, routeReq, loading, error }
 }

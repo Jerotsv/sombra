@@ -39,6 +39,7 @@ npm install
 npm run data   # descarga las fuentes y genera public/data/madrid (unos 20 s y 300 MB de descarga)
 npm run dev
 npm test       # tests de lógica, datos e interfaz (Vitest + Testing Library)
+npm run check  # tipos, revisión del código (ESLint) y tests: lo mismo que GitHub Actions antes de publicar
 ```
 
 Los datos no se guardan en el repositorio: GitHub Actions los genera en cada publicación y el día 1 de cada mes ([publicar.yml](.github/workflows/publicar.yml)). Las fuentes y sus licencias están en [DATA.md](DATA.md). Las decisiones del proyecto están en [docs/decisiones.md](docs/decisiones.md).

@@ -2,7 +2,7 @@
 // Descarga las fuentes si no están en data-raw/ y escribe teselas JSON en public/data/madrid/.
 // Uso: npm run data   (lo ejecuta GitHub Actions en cada publicación y una vez al mes)
 // La lógica está en datos-lib.mjs, que tiene sus tests.
-import { createWriteStream, existsSync, mkdirSync, rmSync, writeFileSync, createReadStream } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, writeFileSync, createReadStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { join, dirname } from 'node:path'
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline'
 import proj4 from 'proj4'
 import unzipper from 'unzipper'
-import { TileSet, UNIT, parseFloors, parseNum, parsePosList, ringArea, toGlobal, walkKind } from './datos-lib.mjs'
+import { TileSet, UNIT, checkMinimums, csvColumns, parseFloors, parseNum, parsePosList, ringArea, toGlobal, walkKind } from './datos-lib.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const raw = join(here, '..', 'data-raw')
@@ -25,16 +25,37 @@ const utm30 = '+proj=utm +zone=30 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +
 const toWgs = proj4(utm30, 'WGS84')
 const tiles = new TileSet()
 
+/** Tiempo máximo de cada descarga (el extracto de OpenStreetMap pesa cientos de MB). */
+const DOWNLOAD_MS = 20 * 60_000
+const TRIES = 3
+
+/**
+ * Descarga a un archivo, salvo que ya esté en data-raw (caché de un mes). `url` puede ser una función:
+ * así solo se busca la dirección si hace falta descargar. Se escribe en «.part» y se renombra al
+ * terminar: una descarga cortada nunca queda como si estuviera completa.
+ */
 async function download(url, file) {
   if (existsSync(file)) return
-  console.log('Descargando', url)
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`${res.status} al descargar ${url}`)
-  await pipeline(Readable.fromWeb(res.body), createWriteStream(file))
+  const src = typeof url === 'function' ? await url() : url
+  const part = file + '.part'
+  for (let i = 1; ; i++) {
+    try {
+      console.log('Descargando', src, i > 1 ? `(intento ${i})` : '')
+      const res = await fetch(src, { signal: AbortSignal.timeout(DOWNLOAD_MS) })
+      if (!res.ok) throw new Error(`${res.status} al descargar ${src}`)
+      await pipeline(Readable.fromWeb(res.body), createWriteStream(part))
+      renameSync(part, file)
+      return
+    } catch (e) {
+      rmSync(part, { force: true })
+      if (i >= TRIES) throw new Error(`No se pudo descargar ${src}: ${e.message}`)
+      await new Promise((r) => setTimeout(r, 10_000 * i))
+    }
+  }
 }
 
 async function arboladoUrl() {
-  const r = await (await fetch(ARBOLADO_API)).json()
+  const r = await (await fetch(ARBOLADO_API, { signal: AbortSignal.timeout(60_000) })).json()
   const d = r.result.items[0].distribution.map((x) => x.accessURL).find((u) => /\.csv$/i.test(u))
   if (!d) throw new Error('No se encontró el CSV del arbolado en datos.gob.es')
   return d
@@ -68,17 +89,18 @@ async function edificios() {
     if (++n % 200000 === 0) console.log(`  ${n} partes de edificio leídas`)
   }
   console.log(`Edificios: ${kept} partes con altura de ${n}`)
+  return kept
 }
 
 async function arboles() {
   const csv = join(raw, 'arbolado.csv')
-  await download(await arboladoUrl(), csv)
+  await download(arboladoUrl, csv)
   const rl = createInterface({ input: createReadStream(csv, { encoding: 'utf8' }), crlfDelay: Infinity })
   let head = null
   let kept = 0
   for await (const line of rl) {
     const c = line.split(';')
-    if (!head) { head = Object.fromEntries(c.map((h, i) => [h.replace(/^﻿/, '').trim(), i])); continue }
+    if (!head) { head = csvColumns(line, ['X', 'Y', 'ALTURA_TOTAL', 'PERIMETRO']); continue }
     const x = parseNum(c[head.X]), y = parseNum(c[head.Y])
     const h = parseNum(c[head.ALTURA_TOTAL])
     const per = parseNum(c[head.PERIMETRO]) || 0
@@ -88,6 +110,7 @@ async function arboles() {
     kept++
   }
   console.log(`Árboles: ${kept}`)
+  return kept
 }
 
 async function calles() {
@@ -113,16 +136,18 @@ async function calles() {
   }
   console.log(`Fuentes: ${fountains}`)
   console.log(`Calles: ${ways} vías peatonales (${nodes.size} nodos en el municipio, unidad ${UNIT}°)`)
+  return { ways, fountains }
 }
 
 mkdirSync(raw, { recursive: true })
-await edificios()
-await arboles()
-await calles()
+const counts = { edificios: await edificios(), árboles: await arboles() }
+const streets = await calles()
 
 rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
 const files = tiles.files(new Date().toISOString().slice(0, 10))
+// Antes de escribir nada: si alguna fuente llegó casi vacía, se para (y no se publica).
+checkMinimums({ ...counts, calles: streets.ways, fuentes: streets.fountains, teselas: Object.keys(files).length - 1 })
 let bytes = 0
 for (const [name, json] of Object.entries(files)) {
   writeFileSync(join(out, name), json)

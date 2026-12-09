@@ -1,5 +1,7 @@
 # Genera los datos de Madrid, comprueba el código y publica la web en GitHub Pages.
 # Se ejecuta en cada cambio en main, el día 1 de cada mes (datos frescos) y a mano.
+# Ojo: GitHub desactiva las tareas programadas de un repositorio sin actividad en 60 días.
+# Si pasa, se reactiva en la pestaña Actions («Enable workflow») o con un commit.
 name: Publicar
 
 on:
@@ -9,35 +11,38 @@ on:
     - cron: '0 4 1 * *'
   workflow_dispatch:
 
+# Por defecto, solo leer. Cada trabajo pide lo que necesita.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Una publicación en marcha no se corta a medias: la siguiente espera.
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Tipos y revisión del código
+        run: npm run typecheck && npm run lint
       - name: Tests (si fallan, no se publica)
         run: npm test
+      - name: Mes actual (para la caché de las fuentes)
+        id: mes
+        run: echo "mes=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Fuentes de datos (caché de un mes)
         uses: actions/cache@v4
         with:
           path: data-raw
-          key: data-raw-${{ github.run_id }}
-          restore-keys: data-raw-
-      - name: Borrar fuentes de más de 25 días
-        run: find data-raw -type f -mtime +25 -delete 2>/dev/null || true
+          key: data-raw-${{ steps.mes.outputs.mes }}
       - name: Preparar datos (Catastro, arbolado, OpenStreetMap)
         run: npm run data
       - run: npm run build
@@ -48,6 +53,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

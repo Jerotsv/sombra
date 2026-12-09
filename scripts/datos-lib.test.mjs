@@ -126,3 +126,18 @@ describe('tipos de calle', () => {
     expect(walkKind({ highway: 'footway' })).toBe(0)
   })
 })
+
+describe('comprobaciones de las descargas', () => {
+  it('lee las columnas del CSV y falla con un mensaje claro si falta alguna', async () => {
+    const { csvColumns } = await import('./datos-lib.mjs')
+    expect(csvColumns('\uFEFFX;Y;ALTURA_TOTAL', ['X', 'Y'])).toEqual({ X: 0, Y: 1, ALTURA_TOTAL: 2 })
+    expect(() => csvColumns('X;Y', ['X', 'Y', 'PERIMETRO'])).toThrow('Faltan columnas en el CSV: PERIMETRO')
+  })
+
+  it('si una fuente llega casi vacía, no se publica', async () => {
+    const { checkMinimums, MINIMUMS } = await import('./datos-lib.mjs')
+    const ok = { ...MINIMUMS }
+    expect(() => checkMinimums(ok)).not.toThrow()
+    expect(() => checkMinimums({ ...ok, árboles: 12 })).toThrow(/árboles 12/)
+  })
+})

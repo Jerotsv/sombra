@@ -31,8 +31,15 @@ Las teselas miden 0,005° × 0,005° (unos 420 × 555 m). Cada archivo `i_j.json
 {
   "b": [[altura_dm, x0, y0, x1, y1, ...]],
   "t": [[x, y, altura_dm, radio_copa_dm]],
-  "w": [[tipo, x0, y0, x1, y1, ...]]
+  "w": [[tipo, x0, y0, x1, y1, ...]],
+  "f": [[x, y]]
 }
 ```
 
-`index.json` lista las teselas disponibles y la fecha de actualización.
+`b`: edificios (altura en decímetros y contorno). `t`: árboles (altura y radio de copa en decímetros). `w`: calles (tipo: 0 senda, 1 calle normal, 2 calle ancha, 3 avenida). `f`: fuentes de agua potable. `w` y `f` pueden faltar si la tesela no tiene.
+
+`index.json` lista las teselas disponibles y la fecha de actualización. En diciembre de 2026 había 4397 teselas, unos 86 MB en total.
+
+## Comprobaciones
+
+Antes de escribir las teselas, el script comprueba que cada fuente llega completa: si hay menos de la mitad de los edificios, árboles, calles o fuentes habituales, o faltan columnas en el CSV del arbolado, se para y GitHub Actions no publica (la web sigue con los datos anteriores). Las descargas se reintentan tres veces y se escriben en un archivo `.part` que solo se renombra al terminar.
