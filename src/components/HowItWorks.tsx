@@ -30,7 +30,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
       { h: 'Privacidad', body: [
         'Tu ubicación solo se usa en tu dispositivo para calcular la ruta: no se guarda ni se envía a ningún servidor propio.',
         'Para buscar direcciones se consulta Photon (komoot), y para descargar las calles de la zona, Overpass (OpenStreetMap). Estos servicios reciben el texto buscado o el área del mapa, no quién eres.',
-        'Las estadísticas de uso, si están activas, son anónimas, sin cookies (GoatCounter).',
+        'Las visitas se cuentan con GoatCounter: de forma anónima, sin cookies y sin guardar datos personales.',
       ] },
       { h: 'Accesibilidad', body: [
         'La aplicación sigue las pautas WCAG 2.2 de nivel AA: contraste suficiente, uso con teclado y lectores de pantalla, y respeto a la preferencia de reducir el movimiento. Si encuentras una barrera, escríbenos.',
@@ -73,7 +73,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
       { h: 'Privacy', body: [
         'Your location is only used on your device to calculate the route: it is not stored or sent to any server of ours.',
         'Address search uses Photon (komoot), and street data comes from Overpass (OpenStreetMap). They receive the search text or the map area, not who you are.',
-        'Usage statistics, when enabled, are anonymous and cookie-free (GoatCounter).',
+        'Visits are counted with GoatCounter: anonymously, without cookies and without storing personal data.',
       ] },
       { h: 'Accessibility', body: [
         'The app follows WCAG 2.2 level AA: sufficient contrast, keyboard and screen reader support, and respect for reduced motion. If you find a barrier, let us know.',
