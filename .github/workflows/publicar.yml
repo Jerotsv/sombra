@@ -46,7 +46,7 @@ jobs:
       - name: Preparar datos (Catastro, arbolado, OpenStreetMap)
         run: npm run data
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
