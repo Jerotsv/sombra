@@ -139,8 +139,8 @@ describe('la app', () => {
   it('mientras busca la ubicación lo indica, y al encontrarla quita cualquier aviso', async () => {
     geolocation(true, 50)
     render(<App />)
-    expect(screen.getByText('Buscando tu ubicación…')).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByText('Buscando tu ubicación…')).toBeNull())
+    expect(screen.getByRole('status')).toHaveTextContent('Buscando tu ubicación…')
+    await waitFor(() => expect(screen.queryAllByText('Buscando tu ubicación…')).toHaveLength(0))
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -435,5 +435,83 @@ describe('la app', () => {
     expect(mapProps.last!.user).toEqual([-3.7038, 40.4168])
     expect(screen.getByRole('button', { name: 'Centrar en mi posición' })).toHaveAttribute('aria-busy', 'false')
     expect(screen.getByRole('button', { name: 'Empezar ruta' })).toBeInTheDocument()
+  })
+})
+
+describe('revisión: fallos corregidos', () => {
+  const DEST: [number, number] = [-3.7, 40.41]
+  const line: RouteResult = { ...result, segments: [{ coords: [[-3.7038, 40.4168], DEST], shade: 1 }] }
+  const at = (lng: number, lat: number) => ({ coords: { longitude: lng, latitude: lat, accuracy: 8, heading: null, speed: null } }) as GeolocationPosition
+
+  it('durante la ruta, si recalcular falla, sigue la ruta de antes y dice por qué', async () => {
+    geolocation(true)
+    let emit: PositionCallback = () => {}
+    Object.assign(navigator.geolocation, { watchPosition: (cb: PositionCallback) => { emit = cb; return 9 }, clearWatch: () => {} })
+    requestRoute.mockResolvedValue(line)
+    render(<App />)
+    const user = await chooseDestination()
+    await user.click(await screen.findByRole('button', { name: 'Empezar ruta' }))
+    act(() => emit(at(-3.7060, 40.4140)))
+    act(() => emit(at(-3.7061, 40.4141)))
+    requestRoute.mockRejectedValue(new Error('osm-busy'))
+    await user.click(screen.getByRole('button', { name: 'Recalcular desde aquí' }))
+    expect(await screen.findByText(/servidores de OpenStreetMap están saturados/)).toBeInTheDocument()
+    // la ruta sigue en el mapa y la navegación continúa
+    expect(screen.getByText('75 %')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Terminar' })).toBeInTheDocument()
+  })
+
+  it('recalcular con un origen escrito usa la posición del GPS, sin volver a pedir la ubicación', async () => {
+    const calls = geolocation(true)
+    let emit: PositionCallback = () => {}
+    Object.assign(navigator.geolocation, { watchPosition: (cb: PositionCallback) => { emit = cb; return 9 }, clearWatch: () => {} })
+    localStorage.setItem('sombra.last', JSON.stringify({ from: { label: 'Atocha', p: [-3.69, 40.406] }, to: { label: 'Retiro', p: DEST } }))
+    requestRoute.mockResolvedValue(line)
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Empezar ruta' }))
+    const asked = calls.length
+    act(() => emit(at(-3.7060, 40.4140)))
+    act(() => emit(at(-3.7061, 40.4141)))
+    await user.click(screen.getByRole('button', { name: 'Recalcular desde aquí' }))
+    await waitFor(() => expect(requestRoute.mock.calls.at(-1)![0].from).toEqual([-3.7061, 40.4141]))
+    expect(calls.length).toBe(asked)
+    localStorage.removeItem('sombra.last')
+  })
+
+  it('al cambiar de idioma, el error en pantalla también se traduce', async () => {
+    geolocation(true)
+    requestRoute.mockRejectedValue(new Error('no-route'))
+    render(<App />)
+    await chooseDestination()
+    expect(await screen.findByRole('alert')).toHaveTextContent('No hay un camino a pie')
+    await userEvent.click(screen.getByRole('button', { name: 'English' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('There is no walking path')
+  })
+
+  it('con «Ahora», al volver a la app tras un rato, la ruta se calcula con la hora nueva', async () => {
+    geolocation(true)
+    render(<App />)
+    await chooseDestination()
+    await waitFor(() => expect(requestRoute).toHaveBeenCalledTimes(1))
+    const later = Date.now() + 20 * 60000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later)
+    try {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+      act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+      await waitFor(() => expect(requestRoute).toHaveBeenCalledTimes(2))
+      expect(requestRoute.mock.calls[1][0].time).toBe(later)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('con «Cómo funciona» abierto, el mapa y el panel quedan fuera del alcance del teclado', async () => {
+    geolocation(true)
+    render(<App />)
+    await userEvent.click(screen.getByRole('link', { name: 'Cómo funciona' }))
+    expect(document.querySelector('main')).toHaveAttribute('inert')
+    await userEvent.keyboard('{Escape}')
+    expect(document.querySelector('main')).not.toHaveAttribute('inert')
   })
 })

@@ -52,3 +52,19 @@ describe('idioma inicial', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('textos con números', () => {
+  it('la distancia se redondea antes de elegir la unidad: 980 m es «1 km», no «1000 m»', async () => {
+    const { t } = await import('./i18n')
+    expect(t.es.away(980)).toBe('1 km')
+    expect(t.es.away(640)).toBe('650 m')
+    expect(t.en.away(9800)).toBe('9.8 km')
+  })
+
+  it('los errores se guardan como código y se traducen al mostrarlos', async () => {
+    const { t, errorText } = await import('./i18n')
+    expect(errorText(t.en, 'no-route')).toBe(t.en.errors['no-route'])
+    expect(errorText(t.es, 'algo-raro')).toBe(t.es.errors.generic)
+    expect(errorText(t.es, null)).toBeNull()
+  })
+})

@@ -104,12 +104,32 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
   },
 }
 
+/** «2026-12-09» → «9 de diciembre de 2026» / «9 December 2026». */
+export function formatDate(iso: string, lang: Lang): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  if (!y || !m || !d) return iso
+  return new Date(y, m - 1, d).toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+/** Página a pantalla completa sobre el mapa: se comporta como un diálogo (Escape cierra y el foco vuelve a donde estaba). */
 export default function HowItWorks({ lang, updated, onClose }: { lang: Lang; updated: string | null; onClose: () => void }) {
   const c = CONTENT[lang]
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus() }, [])
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    heading.current?.focus()
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
+    addEventListener('keydown', onKey)
+    return () => {
+      removeEventListener('keydown', onKey)
+      // Al siguiente instante: el mapa deja de estar bloqueado (inert) justo después de cerrar.
+      setTimeout(() => { if (before?.isConnected) before.focus() }, 0)
+    }
+  }, [])
   return (
-    <div className="fixed inset-0 z-30 overflow-y-auto bg-paper text-ink">
+    <div role="dialog" aria-modal="true" aria-labelledby="how-title" className="fixed inset-0 z-30 overflow-y-auto bg-paper text-ink">
       <div className="mx-auto max-w-[680px] px-5 pt-5 pb-16">
         <button onClick={onClose} className="mb-6 flex h-11 items-center gap-2 rounded-xl border-[1.5px] border-paper-rule px-4 font-semibold">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
@@ -126,7 +146,7 @@ export default function HowItWorks({ lang, updated, onClose }: { lang: Lang; upd
               </span>
             </p>
           </div>
-          <h1 ref={heading} tabIndex={-1} className="text-[40px] leading-[1.05] font-bold tracking-tight [text-wrap:balance] focus:outline-none">{c.title}</h1>
+          <h1 id="how-title" ref={heading} tabIndex={-1} className="text-[40px] leading-[1.05] font-bold tracking-tight [text-wrap:balance] focus:outline-none">{c.title}</h1>
           <p className="mt-4 text-[17px] leading-relaxed text-mute">{c.lead}</p>
         </header>
 
@@ -155,7 +175,7 @@ export default function HowItWorks({ lang, updated, onClose }: { lang: Lang; upd
               </li>
             ))}
           </ul>
-          {updated && <p className="mt-3 text-sm text-mute">{c.updated} {updated}.</p>}
+          {updated && <p className="mt-3 text-sm text-mute">{c.updated} {formatDate(updated, lang)}.</p>}
         </section>
 
         <section className="mt-10 rounded-2xl bg-slate p-5 text-on-slate">

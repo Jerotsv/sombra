@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import HowItWorks from './HowItWorks'
 
@@ -13,7 +13,7 @@ describe('Cómo funciona', () => {
     expect(text).toMatch(/OpenStreetMap/)
     expect(text).toMatch(/ODbL/)
     expect(text).toContain('AEMET')
-    expect(text).toContain('2026-12-09')
+    expect(text).toContain(lang === 'es' ? '9 de diciembre de 2026' : '9 December 2026')
   })
 
   it.each([['es', /brújula/], ['en', /compass/]] as const)('explica en privacidad que la brújula no sale del móvil (%s)', (lang, word) => {
@@ -63,6 +63,20 @@ describe('Cómo funciona', () => {
     const me = screen.getByRole('link', { name: 'Jerónimo Tostado' })
     expect(me).toHaveAttribute('href', 'https://jerotsv.github.io/')
     expect(me).toHaveAttribute('target', '_blank')
+  })
+
+  it('es un diálogo: Escape cierra y el foco vuelve a donde estaba', async () => {
+    const before = document.createElement('button')
+    document.body.append(before)
+    before.focus()
+    const onClose = vi.fn()
+    const view = render(<HowItWorks lang="es" updated={null} onClose={onClose} />)
+    expect(screen.getByRole('dialog', { name: 'Cómo funciona' })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalled()
+    view.unmount()
+    await waitFor(() => expect(before).toHaveFocus())
+    before.remove()
   })
 
   it('enlaza al código abierto en GitHub', () => {

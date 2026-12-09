@@ -90,6 +90,28 @@ function beamImage(): ImageData | null {
   return ctx.getImageData(0, 0, size, size)
 }
 
+/** Créditos de los datos propios, con la redacción que piden sus licencias. */
+export const ATTRIBUTION = '© Dirección General del Catastro · Ayuntamiento de Madrid – datos.madrid.es'
+
+/** Encuadra la ruta entera en la parte visible del mapa (encima del panel de esa altura). */
+function fitRoute(m: maplibregl.Map, r: RouteResult, inset: number) {
+  const all = r.segments.flatMap((s) => s.coords).concat(r.shortest)
+  if (!all.length) return
+  const b = all.reduce((bb, p) => bb.extend(p), new maplibregl.LngLatBounds(all[0], all[0]))
+  // La vista de la ruta entera siempre con el norte arriba (durante la ruta el mapa gira).
+  // Con el mapa inclinado (3D), MapLibre encuadra como si fuera plano y lo de abajo se agranda
+  // y queda bajo el panel: se aleja un poco para compensarlo.
+  if ((m.getPitch?.() ?? 0) > 0 && m.cameraForBounds) {
+    const cam = m.cameraForBounds(b, { padding: viewPadding(inset), bearing: 0, maxZoom: 17 })
+    if (cam?.zoom !== undefined) {
+      // El centro de la ruta en el centro de la parte visible (entre el buscador y el panel).
+      m.easeTo({ center: b.getCenter(), zoom: cam.zoom - PITCH_ZOOM_OUT, bearing: 0, offset: centerOffset(inset), duration: 600 })
+      return
+    }
+  }
+  m.fitBounds(b, { padding: viewPadding(inset), bearing: 0, duration: 600, maxZoom: 17 })
+}
+
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const empty = { type: 'FeatureCollection' as const, features: [] }
@@ -125,8 +147,11 @@ export function viewPadding(sheetHeight = 0, wide = typeof innerWidth !== 'undef
 }
 
 export default function MapView({ result, from, to, user, bottomInset, follow, label, recenter = 0, onDetach, navigating = false, far = false, heading = null, threeD = false }: Props) {
-  const detach = useRef(onDetach)
-  detach.current = onDetach
+  // Lo último que ha llegado, para leerlo desde los efectos y los avisos del mapa sin volver a ejecutarlos.
+  const live = useRef({ onDetach, result, user, heading, navigating, follow, bottomInset })
+  live.current = { onDetach, result, user, heading, navigating, follow, bottomInset }
+  /** El usuario ha movido el mapa a mano desde la última ruta: no se le vuelve a encuadrar por cambiar el panel. */
+  const userMoved = useRef(false)
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   /** Se resuelve con el mapa ya cargado y con sus capas. Lo crea el primer efecto. */
@@ -149,13 +174,15 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
         style = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': c.ground } }] }
       }
       if (cancelled) throw new Error('cancelled')
-      const m = new maplibregl.Map({ container, style, center: MADRID, zoom: 14, attributionControl: false })
-      m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© Dirección General del Catastro · Ayuntamiento de Madrid' }), 'bottom-right')
+      const m = new maplibregl.Map({ container, style, center: MADRID, zoom: 14, attributionControl: false, locale: { 'Map.Title': label } })
+      m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: ATTRIBUTION }), 'bottom-right')
       map.current = m
       if (import.meta.env.DEV) Object.assign(window, { __map: m })
       if (!m.loaded()) await new Promise<void>((r) => m.once('load', () => r()))
-      // Solo los gestos del usuario disparan «dragstart» (no easeTo ni fitBounds).
-      m.on('dragstart', () => detach.current?.())
+      // Gestos del usuario: arrastrar, pellizcar, girar o inclinar. (easeTo y fitBounds no traen «originalEvent».)
+      const byHand = () => { userMoved.current = true; live.current.onDetach?.() }
+      m.on('dragstart', byHand)
+      for (const ev of ['zoomstart', 'rotatestart', 'pitchstart'] as const) m.on(ev, (e?: { originalEvent?: unknown }) => { if (e?.originalEvent) byHand() })
       if (cancelled) throw new Error('cancelled')
       // La atribución empieza plegada (botón i) para no tapar el mapa en el móvil.
       box.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
@@ -186,42 +213,29 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       return m
     })()
     ready.current.catch(() => {})
-    return () => { cancelled = true; map.current?.remove(); map.current = null }
-  }, [])
-
-  // Encuadra la ruta entera en la parte visible del mapa (con la altura del panel de ese momento).
-  const inset = useRef(bottomInset)
-  inset.current = bottomInset
-  const fitRoute = (m: maplibregl.Map, r: RouteResult) => {
-    const all = r.segments.flatMap((s) => s.coords).concat(r.shortest)
-    if (!all.length) return
-    const b = all.reduce((bb, p) => bb.extend(p), new maplibregl.LngLatBounds(all[0], all[0]))
-    // La vista de la ruta entera siempre con el norte arriba (durante la ruta el mapa gira).
-    // Con el mapa inclinado (3D), MapLibre encuadra como si fuera plano y lo de abajo se agranda
-    // y queda bajo el panel: se aleja un poco para compensarlo.
-    if ((m.getPitch?.() ?? 0) > 0 && m.cameraForBounds) {
-      const cam = m.cameraForBounds(b, { padding: viewPadding(inset.current), bearing: 0, maxZoom: 17 })
-      if (cam?.zoom !== undefined) {
-        // El centro de la ruta en el centro de la parte visible (entre el buscador y el panel).
-        m.easeTo({ center: b.getCenter(), zoom: cam.zoom - PITCH_ZOOM_OUT, bearing: 0, offset: centerOffset(inset.current), duration: 600 })
-        return
-      }
+    return () => {
+      cancelled = true
+      map.current?.remove()
+      map.current = null
+      if (overlayUrl.current) URL.revokeObjectURL(overlayUrl.current)
     }
-    m.fitBounds(b, { padding: viewPadding(inset.current), bearing: 0, duration: 600, maxZoom: 17 })
-  }
+    // El mapa se crea una sola vez; el nombre accesible inicial basta (cambiar de idioma no lo recrea).
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fallo visto en las capturas (9 dic. 2026): al llegar el resultado el panel crece, y el encuadre
   // hecho con la altura anterior dejaba la ruta cortada y tapada. Al cambiar la altura del panel
   // (o al plegarlo) se vuelve a encuadrar, salvo durante la navegación.
-  const followRef = useRef(follow)
-  followRef.current = follow
+  // No durante la navegación ni si has movido el mapa a mano: ahí manda lo que estás mirando.
   useEffect(() => {
-    if (!result || !ready.current) return
+    if (!ready.current) return
     const h = setTimeout(() => {
-      ready.current?.then((m) => { if (!followRef.current) fitRoute(m, result) }, () => {})
+      ready.current?.then((m) => {
+        const { result: r, follow: f, navigating: n, bottomInset: inset } = live.current
+        if (r && !f && !n && !userMoved.current) fitRoute(m, r, inset)
+      }, () => {})
     }, 120)
     return () => clearTimeout(h)
-  }, [bottomInset]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bottomInset])
 
   useEffect(() => {
     if (!ready.current) return
@@ -231,27 +245,29 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       const routeSrc = m.getSource('route') as GeoJSONSource
       const shortSrc = m.getSource('short') as GeoJSONSource
       const fountainSrc = m.getSource('fountains') as GeoJSONSource
+      const img = m.getSource('shade') as ImageSource
+      if (overlayUrl.current) { URL.revokeObjectURL(overlayUrl.current); overlayUrl.current = null }
       if (!result) {
         routeSrc.setData(empty)
         shortSrc.setData(empty)
         fountainSrc.setData(empty)
+        m.setLayoutProperty('shade', 'visibility', 'none')
       } else {
+        userMoved.current = false
         fountainSrc.setData({ type: 'FeatureCollection', features: result.fountains.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } })) })
         routeSrc.setData({ type: 'FeatureCollection', features: result.segments.map((s) => ({ type: 'Feature', properties: { shade: s.shade }, geometry: { type: 'LineString', coordinates: s.coords } })) })
         shortSrc.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: result.shortest } })
-        const img = m.getSource('shade') as ImageSource
-        if (overlayUrl.current) URL.revokeObjectURL(overlayUrl.current)
         if (result.overlay) {
           overlayUrl.current = URL.createObjectURL(result.overlay.png)
           img.updateImage({ url: overlayUrl.current, coordinates: result.overlay.corners })
           m.setLayoutProperty('shade', 'visibility', 'visible')
         } else m.setLayoutProperty('shade', 'visibility', 'none')
         // Si te está siguiendo (p. ej. al recalcular durante la ruta), no se aleja para enseñar la ruta entera.
-        if (!followRef.current) fitRoute(m, result)
+        if (!live.current.follow) fitRoute(m, result, live.current.bottomInset)
       }
     }, () => {})
     return () => { cancelled = true }
-  }, [result]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [result])
 
   useEffect(() => {
     if (!ready.current) return
@@ -263,18 +279,19 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       if (user) f.push({ type: 'Feature', properties: facing ? { k: 'user', heading } : { k: 'user' }, geometry: { type: 'Point', coordinates: user } })
       ;(m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: f })
       // Siguiéndote: el mapa gira para que lo que tienes delante quede arriba.
-      if (follow && user) m.easeTo({ center: user, zoom: 17, bearing: facing ? heading : m.getBearing?.() ?? 0, offset: followOffset(inset.current, facing), duration: 400 })
-      else if (!result && to) m.easeTo({ center: to, zoom: 15, offset: centerOffset(inset.current), duration: 500 })
+      const { result: r, bottomInset: inset } = live.current
+      if (follow && user) m.easeTo({ center: user, zoom: 17, bearing: facing ? heading : m.getBearing?.() ?? 0, offset: followOffset(inset, facing), duration: 400 })
+      else if (!r && to) m.easeTo({ center: to, zoom: 15, offset: centerOffset(inset), duration: 500 })
       // Al elegir solo el origen (o «Mi ubicación»), el mapa va a él para que se vea dónde es.
-      else if (!result && from) m.easeTo({ center: from, zoom: 16, offset: centerOffset(inset.current), duration: 500 })
+      else if (!r && from) m.easeTo({ center: from, zoom: 16, offset: centerOffset(inset), duration: 500 })
     }, () => {})
-  }, [from, to, user, follow, heading, navigating]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [from, to, user, follow, heading, navigating])
 
   // Lejos de la ruta (la has buscado desde otro sitio): se enseña la ruta entera, con el norte arriba.
   useEffect(() => {
-    if (!far || !result || !ready.current) return
-    ready.current.then((m) => fitRoute(m, result), () => {})
-  }, [far]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!far || !ready.current) return
+    ready.current.then((m) => { const { result: r, bottomInset: inset } = live.current; if (r) fitRoute(m, r, inset) }, () => {})
+  }, [far])
 
   // Al empezar la ruta, el punto pulsa una vez; al terminar, el mapa vuelve con el norte arriba.
   const wasNavigating = useRef(false)
@@ -284,7 +301,8 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
     ready.current.then((m) => {
       if (!navigating) {
         // Al terminar se vuelve a ver la ruta entera (y el norte arriba).
-        if (result) fitRoute(m, result)
+        const { result: r, bottomInset: inset } = live.current
+        if (r) fitRoute(m, r, inset)
         else if ((m.getBearing?.() ?? 0) !== 0) m.easeTo({ bearing: 0, duration: 600 })
         return
       }
@@ -303,11 +321,13 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
   useEffect(() => {
     if (!recenter || !ready.current) return
     ready.current.then((m) => {
-      if (!user) return
-      const facing = navigating && heading !== null
-      m.easeTo({ center: user, zoom: Math.max(m.getZoom?.() ?? 16, 16), ...(facing ? { bearing: heading } : {}), offset: followOffset(inset.current, facing), duration: 500 })
+      const { user: u, navigating: n, heading: h, bottomInset: inset } = live.current
+      if (!u) return
+      userMoved.current = false
+      const facing = n && h !== null
+      m.easeTo({ center: u, zoom: Math.max(m.getZoom?.() ?? 16, 16), ...(facing ? { bearing: h } : {}), offset: followOffset(inset, facing), duration: 500 })
     }, () => {})
-  }, [recenter]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [recenter])
 
   // Al abrir con la vista plana no se toca la cámara (no interrumpe el encuadre de la ruta).
   const firstView = useRef(true)
@@ -317,11 +337,12 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
     if (!ready.current || skip) return
     ready.current.then((m) => {
       m.setLayoutProperty('building-3d', 'visibility', threeD ? 'visible' : 'none')
-      m.easeTo({ pitch: threeD ? 55 : 0, duration: reducedMotion() ? 0 : 600 })
       // Al inclinar, la ruta se desplaza: se vuelve a encuadrar entera (salvo si te está siguiendo).
-      m.once('moveend', () => { if (result && !followRef.current) fitRoute(m, result) })
+      // Se escucha antes de mover: sin animación, «moveend» llega en el mismo instante.
+      m.once('moveend', () => { const { result: r, follow: f, bottomInset: inset } = live.current; if (r && !f) fitRoute(m, r, inset) })
+      m.easeTo({ pitch: threeD ? 55 : 0, duration: reducedMotion() ? 0 : 600 })
     }, () => {})
-  }, [threeD]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [threeD])
 
   useEffect(() => {
     document.documentElement.style.setProperty('--sheet-h', `${bottomInset}px`)

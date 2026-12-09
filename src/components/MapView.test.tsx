@@ -7,7 +7,7 @@ import type { RouteResult } from '../lib/engine'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-type Handler = () => void
+type Handler = (e?: unknown) => void
 const maps: FakeMap[] = []
 const attributions: { compact?: boolean; customAttribution?: string }[] = []
 
@@ -30,9 +30,9 @@ class FakeMap {
     maps.push(this)
     setTimeout(() => { this.isLoaded = true; this.emit('load') }, 5)
   }
-  emit(ev: string) {
-    for (const h of this.persistent.get(ev) ?? []) h()
-    for (const h of this.handlers.get(ev) ?? []) h()
+  emit(ev: string, data?: unknown) {
+    for (const h of this.persistent.get(ev) ?? []) h(data)
+    for (const h of this.handlers.get(ev) ?? []) h(data)
     this.handlers.delete(ev)
   }
   once(ev: string, h: Handler) { this.handlers.set(ev, [...(this.handlers.get(ev) ?? []), h]); return this }
@@ -355,5 +355,53 @@ describe('posición de los créditos', () => {
       const ids = maps[0].layers.map((l) => l.id)
       expect(ids.indexOf('user-beam')).toBeLessThan(ids.indexOf('points')) // el punto queda encima del haz
     })
+  })
+})
+
+describe('gestos y limpieza', () => {
+  it('pellizcar, girar o inclinar con los dedos también deja de seguirte; los movimientos del propio mapa no', async () => {
+    const onDetach = vi.fn()
+    await renderMap({ onDetach })
+    await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
+    maps[0].emit('zoomstart', {}) // easeTo o fitBounds: sin gesto
+    expect(onDetach).not.toHaveBeenCalled()
+    for (const ev of ['zoomstart', 'rotatestart', 'pitchstart']) maps[0].emit(ev, { originalEvent: new Event('touchstart') })
+    expect(onDetach).toHaveBeenCalledTimes(3)
+  })
+
+  it('si has movido el mapa a mano, cambiar la altura del panel no te lo vuelve a encuadrar', async () => {
+    vi.stubGlobal('innerWidth', 390)
+    const { rerender } = await renderMap({ result, bottomInset: 250 })
+    await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalled())
+    maps[0].emit('dragstart')
+    const n = maps[0].fitBounds.mock.calls.length
+    rerender({ result, bottomInset: 470 })
+    await new Promise((r) => setTimeout(r, 250))
+    expect(maps[0].fitBounds.mock.calls.length).toBe(n)
+  })
+
+  it('al borrar la ruta se quita también la capa de sombra', async () => {
+    const { rerender } = await renderMap({ result })
+    await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalled())
+    rerender({ result: null })
+    await waitFor(() => expect(maps[0].setLayoutProperty).toHaveBeenLastCalledWith('shade', 'visibility', 'none'))
+  })
+
+  it('3D sin animación (movimiento reducido): el reencuadre no se pierde aunque «moveend» llegue al instante', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), addEventListener: () => {}, removeEventListener: () => {} }))
+    const { rerender } = await renderMap({ result })
+    await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 250)) // el primer encuadre (con la altura del panel) ya ha pasado
+    const m = maps[0]
+    m.easeTo.mockImplementation(() => m.emit('moveend'))
+    const fits = m.fitBounds.mock.calls.length
+    rerender({ result, threeD: true })
+    await waitFor(() => expect(m.fitBounds.mock.calls.length).toBe(fits + 1))
+  })
+
+  it('los créditos citan el Ayuntamiento con su portal de datos', async () => {
+    const { ATTRIBUTION } = await import('./MapView')
+    expect(ATTRIBUTION).toContain('© Dirección General del Catastro')
+    expect(ATTRIBUTION).toContain('Ayuntamiento de Madrid – datos.madrid.es')
   })
 })

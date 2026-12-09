@@ -23,6 +23,8 @@ export default function PlaceInput({ label, value, placeholder, lang, dot, stron
   const [status, setStatus] = useState<'idle' | 'searching' | 'empty' | 'error'>('idle')
   const d = t[lang]
   const typed = useRef(false)
+  // Las sugerencias solo se abren mientras se está en el campo (llegan tarde y no deben tapar otra cosa).
+  const focused = useRef(false)
 
   useEffect(() => {
     if (!typed.current) return
@@ -31,8 +33,8 @@ export default function PlaceInput({ label, value, placeholder, lang, dot, stron
     const h = setTimeout(() => {
       setStatus('searching')
       searchPlaces(value, lang, undefined, ctl.signal)
-        .then((r) => { setItems(r); setOpen(r.length > 0); setActive(-1); setStatus(r.length ? 'idle' : 'empty') })
-        .catch(() => { if (!ctl.signal.aborted) { setOpen(false); setStatus('error') } })
+        .then((r) => { setItems(r); setOpen(r.length > 0 && focused.current); setActive(-1); setStatus(r.length || !focused.current ? 'idle' : 'empty') })
+        .catch(() => { if (!ctl.signal.aborted) { setOpen(false); setStatus(focused.current ? 'error' : 'idle') } })
     }, 450)
     return () => { clearTimeout(h); ctl.abort() }
   }, [value, lang])
@@ -50,12 +52,13 @@ export default function PlaceInput({ label, value, placeholder, lang, dot, stron
           placeholder={placeholder}
           autoComplete="off"
           role="combobox"
+          aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={`${id}-list`}
           aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
-          onFocus={(e) => { e.currentTarget.select(); onFocus?.() }}
+          onFocus={(e) => { focused.current = true; e.currentTarget.select(); onFocus?.() }}
           onChange={(e) => { typed.current = true; onText(e.target.value) }}
-          onBlur={() => setTimeout(() => { setOpen(false); setStatus('idle') }, 150)}
+          onBlur={() => { focused.current = false; setTimeout(() => { setOpen(false); setStatus('idle') }, 150) }}
           onKeyDown={(e) => {
             if (!open) return
             if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(items.length - 1, a + 1)) }

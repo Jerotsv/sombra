@@ -74,16 +74,16 @@ describe('panel inferior', () => {
 
   it('mientras calcula lo anuncia a los lectores de pantalla', () => {
     setup({ loading: true })
-    expect(screen.getByText(t.es.calculating).closest('[aria-live]')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(t.es.calculating)
   })
 
   it('si el cálculo tarda, explica que fuera de Madrid se descargan los edificios', () => {
     vi.useFakeTimers()
     try {
       setup({ loading: true })
-      expect(screen.getByText(t.es.calculating)).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent(t.es.calculating)
       act(() => { vi.advanceTimersByTime(5000) })
-      expect(screen.getByText(t.es.calculatingSlow).closest('[aria-live]')).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent(t.es.calculatingSlow)
     } finally {
       vi.useRealTimers()
     }
@@ -148,7 +148,7 @@ describe('panel inferior', () => {
     // plegado: queda una línea con el resumen; los controles se esconden
     expect(screen.queryByRole('group', { name: t.es.modeGroup })).toBeNull()
     expect(screen.queryByRole('button', { name: t.es.start })).toBeNull()
-    expect(screen.getByText('80 % a la sombra · 12 min')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t.es.expand })).toHaveTextContent('80 % a la sombra · 12 min')
     await userEvent.click(screen.getByRole('button', { name: t.es.expand }))
     expect(screen.getByRole('group', { name: t.es.modeGroup })).toBeInTheDocument()
   })
@@ -298,5 +298,65 @@ describe('panel inferior', () => {
     setup({ d: t.en })
     expect(screen.getByRole('button', { name: 'Start route' })).toBeInTheDocument()
     expect(screen.getByText('+2 min vs the shortest')).toBeInTheDocument()
+  })
+})
+
+describe('estado del panel', () => {
+  it('plegado mientras recalcula no enseña el resultado anterior como si fuera el nuevo', async () => {
+    setup({ loading: true })
+    await userEvent.click(screen.getByRole('button', { name: t.es.collapse }))
+    expect(screen.getByRole('button', { name: t.es.expand })).toHaveTextContent(t.es.calculating)
+  })
+
+  it('plegado con un error, dice el error', async () => {
+    setup({ error: t.es.errors['no-route'] })
+    await userEvent.click(screen.getByRole('button', { name: t.es.collapse }))
+    expect(screen.getByRole('button', { name: t.es.expand })).toHaveTextContent(t.es.errors['no-route'])
+  })
+
+  it('una sola zona de avisos anuncia el resultado a los lectores de pantalla', () => {
+    setup()
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+    expect(screen.getByRole('status')).toHaveTextContent('80 % a la sombra · 12 min')
+  })
+
+  it('durante la ruta, si recalcular falla, lo dice y sigue con la ruta de antes', () => {
+    setup({ following: true, error: t.es.errors.generic })
+    expect(screen.getByRole('alert')).toHaveTextContent(t.es.errors.generic)
+    expect(screen.getByText('80 %')).toBeInTheDocument()
+  })
+
+  it('en inglés el porcentaje va sin espacio', () => {
+    setup({ d: t.en })
+    expect(screen.getByText('80%')).toBeInTheDocument()
+  })
+
+  it('el modo elegido se distingue por algo más que el fondo (borde de sol)', () => {
+    setup()
+    expect(screen.getByRole('button', { name: t.es.modes.balanced })).toHaveClass('border-sun')
+  })
+
+  it('el campo de fecha espera a que dejes de escribir antes de recalcular', () => {
+    vi.useFakeTimers()
+    try {
+      const p = setup({ timeChoice: 'custom' })
+      const input = screen.getByLabelText(t.es.pickTime)
+      fireEvent.change(input, { target: { value: '2027-07-15T18:00' } })
+      fireEvent.change(input, { target: { value: '2027-07-15T18:30' } })
+      expect(p.onCustomTime).not.toHaveBeenCalled()
+      act(() => { vi.advanceTimersByTime(400) })
+      expect(p.onCustomTime).toHaveBeenCalledTimes(1)
+      expect(p.onCustomTime).toHaveBeenCalledWith('2027-07-15T18:30')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('al terminar la ruta el foco no se pierde: va al botón principal', async () => {
+    const props = { d: t.es, hasDestination: true, timeChoice: 'now' as const, customTime: '2026-07-15T12:00', mode: 'balanced' as const, result, loading: false, error: null, showWinterHint: false, onTime: vi.fn(), onCustomTime: vi.fn(), onMode: vi.fn(), onStart: vi.fn(), onStop: vi.fn(), onTryJuly: vi.fn(), onHow: vi.fn(), onLang: vi.fn() }
+    const view = render(<Sheet {...props} following />)
+    screen.getByRole('button', { name: t.es.stop }).focus()
+    view.rerender(<Sheet {...props} following={false} />)
+    expect(screen.getByRole('button', { name: t.es.start })).toHaveFocus()
   })
 })

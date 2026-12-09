@@ -1,9 +1,17 @@
 export type Lang = 'es' | 'en'
 
+/** Distancia redondeada: de 50 en 50 m y, desde 1 km, en km con un decimal (980 m → «1 km»). */
+function away(m: number, locale: string): string {
+  const r = Math.round(m / 50) * 50
+  return r < 1000 ? `${r} m` : `${(Math.round(m / 100) / 10).toLocaleString(locale, { maximumFractionDigits: 1 })} km`
+}
+
 export const t = {
   es: {
     title: 'Sombra',
     subtitle: 'rutas a pie por la sombra',
+    map: 'Mapa',
+    pct: (n: number) => `${n} %`,
     from: 'Origen',
     to: 'Destino',
     myLocation: 'Mi ubicación',
@@ -35,7 +43,7 @@ export const t = {
     timeBar: (time: string, pct: number) => `Salir a las ${time}: ${pct} % a la sombra`,
     farFromRoute: (dist: string) => `Estás a ${dist} de la ruta`,
     farHint: 'El mapa te enseña la ruta. Cuando llegues a ella, te seguirá.',
-    away: (m: number) => (m < 1000 ? `${Math.round(m / 50) * 50} m` : `${(m / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} km`),
+    away: (m: number) => away(m, 'es-ES'),
     reroute: 'Recalcular desde aquí',
     arrived: 'Has llegado',
     arrivedText: (pct: number, time: string) => `En ${time}, con un ${pct} % del camino a la sombra.`,
@@ -79,6 +87,8 @@ export const t = {
   en: {
     title: 'Sombra',
     subtitle: 'shade-first walking routes',
+    map: 'Map',
+    pct: (n: number) => `${n}%`,
     from: 'From',
     to: 'To',
     myLocation: 'My location',
@@ -110,7 +120,7 @@ export const t = {
     timeBar: (time: string, pct: number) => `Leave at ${time}: ${pct}% in the shade`,
     farFromRoute: (dist: string) => `You are ${dist} from the route`,
     farHint: 'The map shows the route. Once you reach it, it will follow you.',
-    away: (m: number) => (m < 1000 ? `${Math.round(m / 50) * 50} m` : `${(m / 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 })} km`),
+    away: (m: number) => away(m, 'en-GB'),
     reroute: 'Recalculate from here',
     arrived: 'You have arrived',
     arrivedText: (pct: number, time: string) => `In ${time}, with ${pct}% of the way in the shade.`,
@@ -161,4 +171,10 @@ export function initialLang(): Lang {
     if (saved === 'es' || saved === 'en') return saved
   } catch { /* sin almacenamiento */ }
   return navigator.language?.toLowerCase().startsWith('es') ? 'es' : 'en'
+}
+
+/** Texto de un error a partir de su código (se traduce al mostrarlo: cambia con el idioma). */
+export function errorText(d: Dict, code: string | null): string | null {
+  if (!code) return null
+  return (d.errors as Record<string, string>)[code] ?? d.errors.generic
 }

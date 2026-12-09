@@ -113,3 +113,19 @@ describe('buscador de lugares', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('sugerencias que llegan tarde', () => {
+  it('si ya has salido del campo, no se abren tapando otra cosa', async () => {
+    let answer: (r: Response) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { answer = r })))
+    render(<Harness onPick={vi.fn()} />)
+    const user = userEvent.setup()
+    await user.type(screen.getByRole('combobox'), 'Sol')
+    await new Promise((r) => setTimeout(r, 500)) // pasa la espera y sale la petición
+    await user.tab() // sale del campo
+    answer(new Response(JSON.stringify(photon)))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-autocomplete', 'list')
+  })
+})
