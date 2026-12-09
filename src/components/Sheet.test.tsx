@@ -91,11 +91,11 @@ describe('panel inferior', () => {
 
   it('cuenta las fuentes de agua cerca de la ruta, y no dice nada si no hay', () => {
     const props = setup({ result: { ...result, fountains: [[-3.7, 40.4], [-3.71, 40.41]] } })
-    expect(screen.getByText('2 fuentes de agua cerca de la ruta')).toBeInTheDocument()
+    expect(screen.getByText('2 fuentes de agua potable cerca de la ruta')).toBeInTheDocument()
     cleanup()
     setup({ ...props, result })
     expect(screen.queryByText(/fuentes? de agua/)).toBeNull()
-    expect(t.es.fountains(1)).toBe('1 fuente de agua cerca de la ruta')
+    expect(t.es.fountains(1)).toBe('1 fuente de agua potable cerca de la ruta')
     expect(t.en.fountains(3)).toBe('3 drinking fountains near the route')
   })
 

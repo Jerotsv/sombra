@@ -32,7 +32,7 @@ Registro de las decisiones de producto y técnicas tomadas antes de empezar (dic
 
 **v2 — Ampliación**
 - Resto de España en beta: calles, edificios, árboles y fuentes de OpenStreetMap en una sola consulta a Overpass (ver «v2: datos fuera de Madrid»).
-- Capa de fuentes de agua (OpenStreetMap). Las zonas verdes ya se ven en el mapa base (parques en verde).
+- Capa de fuentes de agua potable (OpenStreetMap, `amenity=drinking_water`; no las decorativas). Las zonas verdes ya se ven en el mapa base (parques en verde).
 - Vista 3D de edificios (lo primero que se aplaza si no da tiempo).
 - Recordar la última ruta. Sin modo sin conexión completo.
 

@@ -37,7 +37,7 @@ export const t = {
     feedback: 'Enviar sugerencia',
     calculating: 'Calculando sombras…',
     calculatingSlow: 'Descargando los edificios de la zona. Fuera de Madrid puede tardar hasta un minuto.',
-    fountains: (n: number) => (n === 1 ? '1 fuente de agua cerca de la ruta' : `${n} fuentes de agua cerca de la ruta`),
+    fountains: (n: number) => (n === 1 ? '1 fuente de agua potable cerca de la ruta' : `${n} fuentes de agua potable cerca de la ruta`),
     locating: 'Buscando tu ubicación…',
     searching: 'Buscando…',
     noResults: (q: string) => `No encontramos «${q}». Prueba con una calle o un barrio.`,
