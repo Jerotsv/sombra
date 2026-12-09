@@ -11,7 +11,7 @@ export const dark = () => typeof matchMedia !== 'undefined' && matchMedia('(pref
 
 const PALETTE = {
   light: { ground: '#CBC2B4', block: '#E2DCD2', blockLine: '#C9C0B1', park: '#A9B79C', water: '#9FB3BF', road: '#E8E2D7', roadCase: '#B8AD9C', rail: '#9C9384', label: '#22303B', halo: '#CBC2B4', shade: [52, 73, 90, 224] as [number, number, number, number], route: '#F4F1EC', casing: '#22303B', sun: '#E9C77B', short: '#6E6455', fountain: '#3E7CB1' },
-  dark: { ground: '#2B3138', block: '#39414A', blockLine: '#2F363E', park: '#33443A', water: '#243644', road: '#3A424B', roadCase: '#252B31', rail: '#4A525B', label: '#E8E4DC', halo: '#2B3138', shade: [10, 16, 22, 200] as [number, number, number, number], route: '#E8E4DC', casing: '#0F171E', sun: '#E9C77B', short: '#8A949D', fountain: '#6FA8D6' },
+  dark: { ground: '#2B3138', block: '#39414A', blockLine: '#2F363E', park: '#33443A', water: '#243644', road: '#3A424B', roadCase: '#252B31', rail: '#4A525B', label: '#E8E4DC', halo: '#2B3138', shade: [8, 12, 18, 120] as [number, number, number, number], route: '#E8E4DC', casing: '#0F171E', sun: '#E9C77B', short: '#8A949D', fountain: '#6FA8D6' },
 }
 export const palette = () => (dark() ? PALETTE.dark : PALETTE.light)
 

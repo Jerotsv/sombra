@@ -80,22 +80,37 @@ function buildGraph(ways: Way[], proj: LocalProjection, grid: ShadeGrid): Graph 
   return { xy, adj }
 }
 
+/** Celdas de borde que se difuminan (2 m cada una): así la zona calculada no se ve como una caja. */
+export const FEATHER = 25
+
+/**
+ * Píxeles RGBA de la capa de sombra, de norte a sur. Cerca del borde de la zona la sombra
+ * se va haciendo transparente.
+ */
+export function overlayPixels(grid: ShadeGrid, rgba: [number, number, number, number], feather = FEATHER): Uint8ClampedArray {
+  const px = new Uint8ClampedArray(grid.w * grid.h * 4)
+  for (let j = 0; j < grid.h; j++) {
+    const src = j * grid.w
+    const dst = (grid.h - 1 - j) * grid.w // la imagen va de norte a sur
+    const dy = Math.min(j, grid.h - 1 - j)
+    for (let i = 0; i < grid.w; i++) {
+      if (!grid.data[src + i]) continue
+      const edge = Math.min(dy, i, grid.w - 1 - i)
+      const fade = feather > 0 ? Math.min(1, edge / feather) : 1
+      const o = (dst + i) * 4
+      px[o] = rgba[0]; px[o + 1] = rgba[1]; px[o + 2] = rgba[2]; px[o + 3] = Math.round(rgba[3] * fade)
+    }
+  }
+  return px
+}
+
 async function overlayPng(grid: ShadeGrid, rgba: [number, number, number, number]): Promise<Blob | null> {
   if (typeof OffscreenCanvas === 'undefined') return null
   const c = new OffscreenCanvas(grid.w, grid.h)
   const ctx = c.getContext('2d')
   if (!ctx) return null
   const img = ctx.createImageData(grid.w, grid.h)
-  for (let j = 0; j < grid.h; j++) {
-    const src = j * grid.w
-    const dst = (grid.h - 1 - j) * grid.w // la imagen va de norte a sur
-    for (let i = 0; i < grid.w; i++) {
-      if (grid.data[src + i]) {
-        const o = (dst + i) * 4
-        img.data[o] = rgba[0]; img.data[o + 1] = rgba[1]; img.data[o + 2] = rgba[2]; img.data[o + 3] = rgba[3]
-      }
-    }
-  }
+  img.data.set(overlayPixels(grid, rgba))
   ctx.putImageData(img, 0, 0)
   return c.convertToBlob({ type: 'image/png' })
 }

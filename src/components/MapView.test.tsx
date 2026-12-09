@@ -212,4 +212,14 @@ describe('posición de los créditos', () => {
     const desktop = css.slice(css.indexOf('@media (min-width: 768px)'))
     expect(desktop).toContain('.maplibregl-ctrl-bottom-right { right: auto; left: 508px; bottom: 16px; }')
   })
+
+  it('en modo oscuro la sombra deja ver las calles (no es un bloque negro)', async () => {
+    const { palette } = await import('./MapView')
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('dark'), addEventListener() {}, removeEventListener() {} }))
+    try {
+      expect(palette().shade[3]).toBeLessThanOrEqual(140)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

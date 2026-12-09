@@ -90,3 +90,7 @@ Opciones en el lienzo https://claude.ai/artifact/KvijGNkuDkjyuUs6Pwx3pz (código
 - El indicador dice «Datos estimados (beta)». Si el cálculo pasa de 5 s, el panel explica que fuera de Madrid puede tardar hasta un minuto.
 - **Fuentes de agua:** en Madrid salen del extracto de OSM y van en las teselas (2.588); fuera, de la misma consulta. Se marcan en el mapa desde el zoom 14 y el panel dice cuántas hay cerca de la ruta.
 - **Vista 3D:** aplazada.
+
+## Capa de sombra (9 dic. 2026)
+
+- En modo oscuro y en invierno (casi todo a la sombra), la capa se veía como un rectángulo negro y parecía que el mapa no cargaba. Ahora es más transparente en modo oscuro (opacidad 120 de 255) y sus bordes se difuminan a lo largo de 50 m, así que la zona calculada ya no se ve como una caja.

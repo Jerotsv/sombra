@@ -76,3 +76,25 @@ describe('red principal', () => {
     expect(nearestNode(g, [51, 5], mainNetwork(g))).not.toBe(3)
   })
 })
+
+describe('capa de sombra', () => {
+  it('el borde de la zona se difumina y el centro queda con toda la opacidad', async () => {
+    const { overlayPixels } = await import('./engine')
+    const g = new ShadeGrid(0, 0, 200, 200, 2) // 100 × 100 celdas, todo a la sombra
+    g.data.fill(1)
+    const px = overlayPixels(g, [8, 12, 18, 120], 25)
+    const alpha = (i: number, j: number) => px[(j * g.w + i) * 4 + 3]
+    expect(alpha(50, 50)).toBe(120)
+    expect(alpha(0, 50)).toBe(0)
+    expect(alpha(50, 99)).toBe(0)
+    expect(alpha(10, 50)).toBeGreaterThan(0)
+    expect(alpha(10, 50)).toBeLessThan(120)
+    expect(px[(50 * g.w + 50) * 4]).toBe(8)
+  })
+
+  it('lo que está al sol queda transparente', async () => {
+    const { overlayPixels } = await import('./engine')
+    const g = new ShadeGrid(0, 0, 200, 200, 2)
+    expect(overlayPixels(g, [8, 12, 18, 120]).every((v) => v === 0)).toBe(true)
+  })
+})
