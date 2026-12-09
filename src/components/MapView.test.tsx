@@ -4,9 +4,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, waitFor } from '@testing-library/react'
 import type { RouteResult } from '../lib/engine'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 type Handler = () => void
 const maps: FakeMap[] = []
+const attributions: { compact?: boolean; customAttribution?: string }[] = []
 
 class FakeMap {
   sources = new Map<string, { setData: ReturnType<typeof vi.fn>; updateImage: ReturnType<typeof vi.fn> }>()
@@ -51,7 +54,11 @@ class FakeBounds {
 }
 
 vi.mock('maplibre-gl', () => ({
-  default: { Map: FakeMap, AttributionControl: class {}, LngLatBounds: FakeBounds },
+  default: {
+    Map: FakeMap,
+    AttributionControl: class { constructor(o: { compact?: boolean; customAttribution?: string }) { attributions.push(o) } },
+    LngLatBounds: FakeBounds,
+  },
 }))
 
 const STYLE = { version: 8, sources: { openmaptiles: { type: 'vector' } }, layers: [{ id: 'background', type: 'background' }, { id: 'building', type: 'fill' }, { id: 'label', type: 'symbol' }] }
@@ -152,5 +159,22 @@ describe('mapa', () => {
     await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
     rerender({ user: [-3.7, 40.41], recenter: 1 })
     await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ padding: expect.objectContaining({ top: 150, bottom: 330 }) })))
+  })
+
+  it('los créditos (Catastro, Ayuntamiento y los del mapa base) están en el propio mapa, plegados en la «i»', async () => {
+    await renderMap()
+    await waitFor(() => expect(attributions.length).toBeGreaterThan(0))
+    expect(attributions.at(-1)).toMatchObject({ compact: true, customAttribution: expect.stringMatching(/Catastro.*Ayuntamiento de Madrid/) })
+  })
+})
+
+describe('posición de los créditos', () => {
+  const css = readFileSync(resolve(__dirname, '../index.css'), 'utf8')
+  it('en el móvil, abajo del todo del mapa, pegados al panel', () => {
+    expect(css).toContain('.maplibregl-ctrl-bottom-right { bottom: var(--sheet-h, 0px);')
+  })
+  it('en escritorio, a la derecha del panel flotante', () => {
+    const desktop = css.slice(css.indexOf('@media (min-width: 768px)'))
+    expect(desktop).toContain('.maplibregl-ctrl-bottom-right { right: auto; left: 508px; bottom: 16px; }')
   })
 })

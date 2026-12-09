@@ -44,5 +44,13 @@
 }
 
 .maplibregl-ctrl-attrib { font-size: 11px; }
+/* Créditos del mapa («i»): abajo del todo del mapa, pegados al panel y a la altura de «Cómo funciona».
+   La licencia de OpenStreetMap pide que estén en el propio mapa, no en el panel. */
 .maplibregl-ctrl-bottom-right { bottom: var(--sheet-h, 0px); transition: bottom .25s; }
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 14px 6px 0; }
+@media (min-width: 768px) {
+  /* En escritorio el panel flota a la izquierda: los créditos van a su derecha, a la altura de «Cómo funciona». */
+  .maplibregl-ctrl-bottom-right { right: auto; left: 508px; bottom: 16px; }
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0; }
+}
 @media (prefers-reduced-motion: reduce) { .maplibregl-ctrl-bottom-right { transition: none; } }

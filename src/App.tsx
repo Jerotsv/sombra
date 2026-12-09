@@ -148,7 +148,7 @@ export default function App() {
             .catch((why: LocateError) => setToast(why === 'denied' ? d.errors.recenterDenied : why === 'timeout' ? d.errors.recenterTimeout : d.errors.recenterUnavailable))
             .finally(() => setCentering(false))
         }}
-        style={{ bottom: `calc(var(--sheet-h, 0px) + 52px)` }}
+        style={{ bottom: `calc(var(--sheet-h, 0px) + 56px)` }}
         className="absolute right-3 z-10 grid size-12 place-items-center rounded-full bg-paper text-ink shadow-[0_4px_14px_rgba(34,48,59,.28)] transition-[bottom] duration-250 md:!bottom-14"
       >
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
