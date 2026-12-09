@@ -4,6 +4,8 @@ import type { RouteResult } from '../lib/engine'
 import { WALK_M_PER_MIN } from '../lib/engine'
 import type { Mode } from '../lib/route'
 import { REROUTE_MAX_M } from '../lib/nav'
+import type { TimeOption } from '../lib/engine'
+import { bestTime, STEP_MIN } from '../lib/when'
 
 export type TimeChoice = 'now' | 'custom'
 
@@ -35,6 +37,9 @@ interface Props {
   /** Al llegar: resumen de la ruta. */
   arrived?: { pct: number; minutes: number } | null
   onReroute?: () => void
+  /** La misma ruta saliendo más tarde (se van añadiendo según se calculan). */
+  times?: TimeOption[] | null
+  onPickTime?: (time: number) => void
   onCloseArrived?: () => void
 }
 
@@ -189,6 +194,9 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
                   <span className="text-mist">{result.shortShadePct} %{sunMin > 0 ? ` · ${d.lessSun(sunMin)}` : ''}</span>
                 </div>
               )}
+              {result.sunUp && p.times && p.times.length > 0 && (
+                <WhenToLeave d={d} current={result.shadePct} times={p.times} onPick={(t) => p.onPickTime?.(t)} />
+              )}
               {result.fountains.length > 0 && (
                 <p className="flex items-center gap-2 text-[13px] text-mist">
                   <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-[#6FA8D6] ring-1 ring-on-slate/70" />
@@ -222,3 +230,49 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
 })
 
 export default Sheet
+
+/**
+ * «¿A qué hora salgo?»: si salir más tarde da claramente más sombra, lo sugiere en una línea.
+ * «Ver otras horas» abre las barras: cada media hora, tocas una y se calcula la ruta a esa hora.
+ */
+function WhenToLeave({ d, current, times, onPick }: { d: Dict; current: number; times: TimeOption[]; onPick: (t: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const best = bestTime(current, times)
+  const day = times.filter((o) => o.sunUp)
+  // La hora elegida: media hora antes de la primera que se prueba.
+  const start = times[0].time - STEP_MIN * 60000
+  return (
+    <div className="flex flex-col gap-2">
+      {best && (
+        <div className="rounded-xl border border-slate-line px-3.5 py-3">
+          <p className="text-[15px]">{d.whenSuggest(d.clock(best.time), best.shadePct)}</p>
+          <button onClick={() => onPick(best.time)} className="mt-1.5 text-[15px] font-bold text-sun">{d.leaveAt(d.clock(best.time))}</button>
+        </div>
+      )}
+      {day.length > 0 && (
+        <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="self-start text-[13px] text-mist underline underline-offset-4">
+          {open ? d.hideTimes : d.otherTimes}
+        </button>
+      )}
+      {open && (
+        <div role="group" aria-label={d.shadeByTime} className="flex items-end gap-1.5">
+          <TimeBar label={d.clock(start)} pct={current} kind="current" aria={d.timeBar(d.clock(start), current)} />
+          {day.map((o) => (
+            <TimeBar key={o.time} label={d.clock(o.time)} pct={o.shadePct} kind={best && o.time === best.time ? 'best' : 'other'} aria={d.timeBar(d.clock(o.time), o.shadePct)} onClick={() => onPick(o.time)} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function TimeBar({ label, pct, kind, aria, onClick }: { label: string; pct: number; kind: 'current' | 'best' | 'other'; aria: string; onClick?: () => void }) {
+  const color = kind === 'current' ? 'bg-sun' : kind === 'best' ? 'bg-on-slate' : 'bg-slate-soft'
+  return (
+    <button onClick={onClick} disabled={!onClick} aria-label={aria} aria-current={kind === 'current' ? 'true' : undefined} className="flex flex-1 flex-col items-center gap-1 disabled:cursor-default">
+      <span className="text-[11px] text-mist">{pct} %</span>
+      <span className="flex h-16 w-full items-end"><span className={`block w-full rounded-t-[3px] ${color}`} style={{ height: `${Math.max(4, pct)}%` }} /></span>
+      <span className="text-[11px] text-mist">{label}</span>
+    </button>
+  )
+}

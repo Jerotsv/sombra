@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { RouteRequest, RouteResult } from './lib/engine'
+import type { RouteRequest, RouteResult, TimeOption } from './lib/engine'
 
 // El mapa (WebGL) y el worker no existen en jsdom: se sustituyen por versiones simples.
 // Último estado que la app le pasó al mapa (para comprobar el seguimiento al andar).
@@ -16,7 +16,8 @@ vi.mock('./components/MapView', () => ({
   palette: () => ({ shade: [0, 0, 0, 0], casing: '#000', sun: '#ff0' }),
 }))
 const requestRoute = vi.fn<(req: RouteRequest) => Promise<RouteResult>>()
-vi.mock('./lib/client', () => ({ requestRoute: (req: RouteRequest) => requestRoute(req) }))
+const requestAtTime = vi.fn<(req: RouteRequest) => Promise<TimeOption>>()
+vi.mock('./lib/client', () => ({ requestRoute: (req: RouteRequest) => requestRoute(req), requestAtTime: (req: RouteRequest) => requestAtTime(req) }))
 vi.mock('./lib/data', () => ({ madridIndex: async () => ({ updated: '2026-12-09' }) }))
 vi.mock('./lib/geocode', () => ({
   searchPlaces: async (q: string) => [{ name: `${q} (Madrid)`, detail: 'Madrid', p: [-3.7, 40.41] }],
@@ -62,6 +63,9 @@ async function chooseDestination(text = 'Retiro') {
 beforeEach(() => {
   requestRoute.mockReset()
   requestRoute.mockResolvedValue(result)
+  requestAtTime.mockReset()
+  // Más tarde, más sombra: cada media hora, 5 puntos más.
+  requestAtTime.mockImplementation(async (req) => ({ time: req.time, shadePct: Math.min(100, 75 + Math.round((req.time - requestRoute.mock.calls.at(-1)![0].time) / 360000)), length: 800, sunUp: true }))
   localStorage.setItem('sombra.lang', 'es')
 })
 
@@ -256,6 +260,24 @@ describe('la app', () => {
     expect(mapProps.last?.heading).toBeNull()
     act(() => emit({ coords: { longitude: -3.7041, latitude: 40.4166, heading: 200, speed: 1.4 } } as GeolocationPosition))
     expect(mapProps.last?.heading).toBe(200)
+  })
+
+  it('con la ruta en pantalla prueba a salir más tarde y, al elegir la hora sugerida, calcula la ruta a esa hora', async () => {
+    render(<App />)
+    const user = await chooseDestination()
+    await waitFor(() => expect(requestAtTime).toHaveBeenCalledTimes(6))
+    const base = requestRoute.mock.calls.at(-1)![0].time
+    // cada media hora, hasta 3 horas después; mismo origen, destino y modo que la ruta
+    expect(requestAtTime.mock.calls.map(([r]) => Math.round((r.time - base) / 60000))).toEqual([30, 60, 90, 120, 150, 180])
+    expect(requestAtTime.mock.calls[0][0]).toMatchObject({ to: [-3.7, 40.41], mode: 'balanced' })
+    const pick = await screen.findByRole('button', { name: /^Salir a las [0-9]{2}:[0-9]{2}$/ })
+    expect(screen.getByText(/Si sales a las .*, irás un 100 % a la sombra./)).toBeInTheDocument()
+    const calls = requestRoute.mock.calls.length
+    await user.click(pick)
+    await waitFor(() => expect(requestRoute.mock.calls.length).toBe(calls + 1))
+    // la hora sugerida (2 h 30 min después), al minuto
+    expect(Math.abs(requestRoute.mock.calls.at(-1)![0].time - (base + 150 * 60000))).toBeLessThan(60000)
+    expect(screen.getByRole('button', { name: 'Ahora' })).not.toHaveClass('bg-sun')
   })
 
   describe('durante la ruta', () => {

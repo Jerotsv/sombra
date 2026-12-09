@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Sheet from './Sheet'
 import { t } from '../i18n'
@@ -225,6 +225,57 @@ describe('panel inferior', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Estás a 650 m de la ruta')
     await userEvent.click(screen.getByRole('button', { name: t.es.reroute }))
     expect(onReroute).toHaveBeenCalled()
+  })
+
+  describe('¿A qué hora salgo?', () => {
+    const at = (hhmm: string) => Date.parse(`2027-07-15T${hhmm}:00`)
+    const opt = (hhmm: string, shadePct: number, sunUp = true) => ({ time: at(hhmm), shadePct, length: 1400, sunUp })
+    // La ruta elegida (a las 18:30) va un 80 % a la sombra.
+    const times = [opt('19:00', 78), opt('19:30', 88), opt('20:00', 92), opt('22:30', 100, false)]
+
+    it('si salir más tarde da claramente más sombra, lo sugiere y se puede elegir esa hora', async () => {
+      const onPickTime = vi.fn()
+      setup({ times, onPickTime })
+      expect(screen.getByText('Si sales a las 20:00, irás un 92 % a la sombra.')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Salir a las 20:00' }))
+      expect(onPickTime).toHaveBeenCalledWith(at('20:00'))
+    })
+
+    it('si no gana claramente, no sugiere nada', () => {
+      setup({ times: [opt('19:00', 80)] })
+      expect(screen.queryByText(/Si sales a las/)).toBeNull()
+    })
+
+    it('«Ver otras horas» enseña una barra por hora (solo de día); tocar una calcula la ruta a esa hora', async () => {
+      const onPickTime = vi.fn()
+      setup({ times, onPickTime })
+      await userEvent.click(screen.getByRole('button', { name: 'Ver otras horas' }))
+      const bars = within(screen.getByRole('group', { name: 'Sombra según la hora' })).getAllByRole('button')
+      expect(bars.map((b) => b.getAttribute('aria-label'))).toEqual([
+        'Salir a las 18:30: 80 % a la sombra',
+        'Salir a las 19:00: 78 % a la sombra',
+        'Salir a las 19:30: 88 % a la sombra',
+        'Salir a las 20:00: 92 % a la sombra',
+      ])
+      expect(bars[0]).toHaveAttribute('aria-current', 'true')
+      await userEvent.click(bars[2])
+      expect(onPickTime).toHaveBeenCalledWith(at('19:30'))
+      await userEvent.click(screen.getByRole('button', { name: 'Ocultar horas' }))
+      expect(screen.queryByRole('group', { name: 'Sombra según la hora' })).toBeNull()
+    })
+
+    it('de noche, o mientras se calcula, no aparece', () => {
+      setup({ times: null })
+      expect(screen.queryByRole('button', { name: 'Ver otras horas' })).toBeNull()
+      cleanup()
+      setup({ times, result: { ...result, sunUp: false } })
+      expect(screen.queryByRole('button', { name: 'Ver otras horas' })).toBeNull()
+    })
+
+    it('en inglés', () => {
+      expect(t.en.whenSuggest('20:00', 92)).toBe('If you leave at 20:00, 92% of the way will be in the shade.')
+      expect(t.en.clock(at('20:00'))).toBe('20:00')
+    })
   })
 
   it('al llegar enseña el resumen y se cierra', async () => {

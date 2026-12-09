@@ -113,3 +113,10 @@ Petición del autor tras probarla: al pulsar «Empezar ruta», el punto debía c
 - **Sombra con el mapa alejado:** la capa cubre solo la zona de la ruta y de lejos se veía como un cuadro oscuro. Se desvanece entre el zoom 14 y el 12.
 - **Pantalla encendida** durante la ruta (Screen Wake Lock). Se pide otra vez al volver a la app y se suelta al terminar.
 - **Vista 3D opcional:** botón «3D» encima del de centrar; se recuerda. Edificios del mapa base (OpenMapTiles, `render_height`) levantados e inclinación de 55°. Al cambiar de vista se vuelve a encuadrar la ruta. Con el mapa inclinado, MapLibre encuadra como si fuera plano: la ruta se centra en la parte visible y se aleja 0,25 niveles de zoom.
+
+## ¿A qué hora salgo? (9 dic. 2026)
+
+- Con la ruta en pantalla, se calcula la misma ruta saliendo más tarde: cada media hora, hasta 3 horas después, solo de día. Se hace en segundo plano y una hora cada vez, para que la ruta no tarde más y un cambio de origen, destino u hora no tenga que esperar.
+- El motor reutiliza la zona ya descargada y no genera la imagen de sombras: solo devuelve el % de sombra y la longitud (`computeAtTime`).
+- Diseño elegido entre tres bocetos (fila de horas, barras, sugerencia): **una sugerencia** («Si sales a las 21:00, irás un 85 % a la sombra», con «Salir a las 21:00») que solo aparece si otra hora gana al menos 10 puntos. «Ver otras horas» abre **barras** por hora; tocar una calcula la ruta a esa hora.
+- La lógica de elegir la mejor hora está en `src/lib/when.ts`.

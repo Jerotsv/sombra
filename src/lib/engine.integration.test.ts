@@ -76,6 +76,17 @@ describe('motor completo', () => {
     expect(r.shortest.length).toBeGreaterThan(1)
   })
 
+  it('otra hora de salida: el mismo % de sombra que la ruta completa, y de noche lo dice', async () => {
+    serve(barrio())
+    const { computeRoute, computeAtTime } = await engine()
+    const req = { from: W, to: E, time: NOON_JULY, mode: 'max' as const }
+    const full = await computeRoute(req, SHADE)
+    const at = await computeAtTime(req)
+    expect(at).toEqual({ time: NOON_JULY, shadePct: full.shadePct, length: full.length, sunUp: true })
+    const night = await computeAtTime({ ...req, time: Date.parse('2026-07-15T23:00:00Z') })
+    expect(night.sunUp).toBe(false)
+  })
+
   it('de noche todo va a la sombra y no hay capa de sombras', async () => {
     serve(barrio())
     const { computeRoute } = await engine()

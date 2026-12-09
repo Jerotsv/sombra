@@ -7,6 +7,7 @@ Sombra calcula el camino a pie con más sombra entre dos puntos, para la fecha y
 - **Tres modos:** Más corta, Equilibrada y Máxima sombra. Nunca alarga el camino más de un 30 %.
 - **Comparación siempre visible:** qué parte de la ruta va a la sombra frente a la más corta.
 - **Cobertura:** el municipio de Madrid completo, con edificios del Catastro y el arbolado municipal. El resto de España, en beta, con edificios y árboles de OpenStreetMap.
+- **¿A qué hora salgo?:** te dice si saliendo más tarde irás más a la sombra, con la sombra de cada media hora.
 - **Fuentes de agua:** marcadas en el mapa, con cuántas hay cerca de la ruta.
 - **Navegación:** el mapa gira hacia donde miras, avisa si te sales de la ruta (y recalcula), te dice cuándo has llegado y mantiene la pantalla encendida.
 - **Vista 3D** opcional de los edificios.

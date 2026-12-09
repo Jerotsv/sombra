@@ -4,12 +4,13 @@ import PlaceInput from './components/PlaceInput'
 import Sheet, { type TimeChoice } from './components/Sheet'
 import HowItWorks from './components/HowItWorks'
 import { initialLang, t, type Lang } from './i18n'
-import { requestRoute } from './lib/client'
+import { requestAtTime, requestRoute } from './lib/client'
+import { laterTimes } from './lib/when'
 import { angleDiff, askCompass, gpsHeading, smoothHeading, watchCompass } from './lib/heading'
 import { navStep } from './lib/nav'
 import { keepAwake } from './lib/wakelock'
 import { madridIndex } from './lib/data'
-import type { RouteResult } from './lib/engine'
+import type { RouteRequest, RouteResult, TimeOption } from './lib/engine'
 import type { LngLat } from './lib/geo'
 import type { Mode } from './lib/route'
 import { locate, type LocateError } from './lib/locate'
@@ -56,6 +57,10 @@ export default function App() {
   /** Cambia al pulsar «Recalcular desde aquí». */
   const [reroute, setReroute] = useState(0)
   const misses = useRef(0)
+  /** «¿A qué hora salgo?»: la misma ruta saliendo más tarde (se calcula después de la ruta). */
+  const [times, setTimes] = useState<TimeOption[] | null>(null)
+  /** Petición con la que se calculó la ruta en pantalla (la hora exacta, también con «Ahora»). */
+  const [routeReq, setRouteReq] = useState<RouteRequest | null>(null)
   const nav = useRef<{ result: RouteResult | null; to: LngLat | null }>({ result: null, to: null })
   const [centering, setCentering] = useState(false)
   /** Vista 3D de los edificios (opcional; se recuerda). */
@@ -158,14 +163,33 @@ export default function App() {
     let alive = true
     setLoading(true)
     setError(null)
-    requestRoute({ from: fromP, to: toP, time: time(), mode }, palette().shade)
-      .then((r) => { if (alive) setResult(r) })
+    const req: RouteRequest = { from: fromP, to: toP, time: time(), mode }
+    requestRoute(req, palette().shade)
+      .then((r) => { if (alive) { setResult(r); setRouteReq(req) } })
       .catch((e: Error) => { if (alive) { setResult(null); setError((d.errors as Record<string, string>)[e.message] ?? d.errors.generic) } })
       .finally(() => { if (alive) setLoading(false) })
     try { localStorage.setItem('sombra.last', JSON.stringify({ from, to })) } catch { /* */ }
     return () => { alive = false }
     // La posición en vivo no recalcula la ruta: solo origen, destino, hora y modo.
   }, [from.mine ? (fromP ? 'me' : null) : fromP?.join(), toP?.join(), time, mode, reroute]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Con la ruta ya en pantalla, se prueba a salir más tarde, una hora cada vez y en segundo plano.
+  // Si cambia algo (origen, destino, hora, modo), se descarta lo calculado.
+  useEffect(() => {
+    setTimes(null)
+    if (!result || !routeReq || !result.sunUp || following) return
+    let alive = true
+    const base = routeReq
+    ;(async () => {
+      const got: TimeOption[] = []
+      for (const at of laterTimes(base.time)) {
+        try { got.push(await requestAtTime({ ...base, time: at })) } catch { return }
+        if (!alive) return
+        setTimes([...got])
+      }
+    })()
+    return () => { alive = false }
+  }, [result, routeReq, following])
 
   // Recalcular desde donde estás, sin dejar de seguirte.
   const recalculate = () => {
@@ -280,6 +304,8 @@ export default function App() {
         error={error}
         following={following}
         showWinterHint={showWinterHint}
+        times={times}
+        onPickTime={(at) => { setCustomTime(toLocalInput(new Date(at))); setTimeChoice('custom') }}
         locating={locating && !!from.mine}
         onTime={setTimeChoice}
         onCustomTime={(v) => { setCustomTime(v); setTimeChoice('custom') }}

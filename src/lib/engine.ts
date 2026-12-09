@@ -115,7 +115,8 @@ async function overlayPng(grid: ShadeGrid, rgba: [number, number, number, number
   return c.convertToBlob({ type: 'image/png' })
 }
 
-export async function computeRoute(req: RouteRequest, shadeRgba: [number, number, number, number]): Promise<RouteResult> {
+/** Lo común: carga la zona, proyecta las sombras a esa hora y busca la ruta. */
+async function plan(req: RouteRequest) {
   const bbox = bboxAround(req.from, req.to, 250)
   const a = await loadArea(bbox)
   const proj = new LocalProjection([(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2])
@@ -135,8 +136,23 @@ export async function computeRoute(req: RouteRequest, shadeRgba: [number, number
   if (from < 0 || to < 0) throw new Error('no-streets')
   const r = routeFor(graph, from, to, req.mode)
   if (!r) throw new Error('no-route')
+  return { a, bbox, proj, grid, sun, r }
+}
+
+const pctOf = (p: Path) => (p.length > 0 ? Math.round((p.shadeLen / p.length) * 100) : 0)
+
+/** Otra hora de salida: solo cuánta sombra y cuánto camino (para «¿A qué hora salgo?»). */
+export interface TimeOption { time: number; shadePct: number; length: number; sunUp: boolean }
+
+export async function computeAtTime(req: RouteRequest): Promise<TimeOption> {
+  const { sun, r } = await plan(req)
+  return { time: req.time, shadePct: sun.up ? pctOf(r.route) : 100, length: r.route.length, sunUp: sun.up }
+}
+
+export async function computeRoute(req: RouteRequest, shadeRgba: [number, number, number, number]): Promise<RouteResult> {
+  const { a, bbox, proj, grid, sun, r } = await plan(req)
   const ll = (p: XY) => proj.toLngLat(p)
-  const pct = (p: Path) => (p.length > 0 ? Math.round((p.shadeLen / p.length) * 100) : 0)
+  const pct = pctOf
   const png = sun.up ? await overlayPng(grid, shadeRgba) : null
   const corners: [LngLat, LngLat, LngLat, LngLat] = [
     proj.toLngLat([grid.x0, grid.y0 + grid.h * grid.cell]),
