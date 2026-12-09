@@ -1,0 +1,63 @@
+# Decisiones de Sombra
+
+Registro de las decisiones de producto y técnicas tomadas antes de empezar (diciembre de 2026), con su motivo. Si una decisión cambia, se edita aquí y se anota la fecha.
+
+## Producto
+
+| Tema | Decisión | Por qué |
+| --- | --- | --- |
+| Nombre | **Sombra** · rutas a pie por la sombra | "Por la sombra" (Marbella) y "Por la sombrita" (Monterrey) ya existen como proyectos de rutas con sombra. "Sombra" no existe como app de rutas; el subtítulo la distingue en buscadores |
+| Qué hace | Calcula la ruta a pie con más sombra según la fecha y la hora | Los navegadores dan la ruta más corta, no la más fresca. Shadowmap muestra sombras pero no calcula rutas. Google Maps prueba "Preferir sombra" sin fecha de lanzamiento |
+| Uso | Planificar la ruta y seguirla viendo tu posición en el mapa. Sin navegación por voz | La navegación paso a paso es un proyecto en sí misma y no aporta |
+| Dispositivo | Móvil primero; en escritorio, mapa grande y panel lateral | Se usa en la calle |
+| Idiomas | Español e inglés | Turistas en verano y reclutadores internacionales |
+| Tema | Claro y oscuro automático según el sistema | |
+| Origen de la ruta | "Mi ubicación" por defecto (con permiso); si no, buscador | La ubicación no sale del dispositivo |
+| Hora | "Ahora" por defecto, accesos "en 1 h" y "en 2 h", selector de fecha y hora. En invierno, sugerencia de probar un día de julio | La sombra depende de la hora y del día del año |
+| Sombra frente a distancia | Tres modos: Más corta · Equilibrada (por defecto) · Máxima sombra. Rodeo máximo +30 %. Comparación siempre visible ("+4 min, 72 % de sombra frente al 31 %") | Tres posiciones se entienden mejor que un deslizador |
+| Indexable | Sí (al contrario que el portfolio) | Que la encuentren buscando "ruta con sombra Madrid" |
+| Estadísticas | GoatCounter, sin cookies ni banner | Coherente con la privacidad |
+| Feedback | Enlace "Enviar sugerencia" (correo) en la app + lo que cuente el autor; se apunta como issues en GitHub | No habrá entrevistas: lo prueba el autor y se itera |
+| Licencia del código | MIT | Los datos mantienen sus propias licencias (ver DATA.md) |
+| Repositorio | Público, `Jerotsv/sombra`, publicado en `jerotsv.github.io/sombra` | |
+| Portfolio | Cuando esté terminada, entra como **primer** proyecto de jerotsv.github.io, con caso de estudio | Es el proyecto más reciente |
+
+## Alcance
+
+**v1 — Madrid**
+- Todo el municipio de Madrid, con edificios del Catastro y árboles del Ayuntamiento.
+- Ruta de A a B con sombra, selector de hora, tres modos y comparación con la ruta más corta.
+- Indicador de calidad de datos.
+- Sección "Cómo funciona": cálculo, cobertura y calidad, fuentes y licencias, limitaciones y aviso de responsabilidad (no sustituye a los avisos de calor de AEMET), privacidad y accesibilidad.
+
+**v2 — Ampliación**
+- Resto de España en beta: edificios del servicio WFS del Catastro consultado al momento (admite CORS) y árboles de OpenStreetMap. País Vasco y Navarra tienen catastro propio: fuera por ahora.
+- Capa de fuentes de agua y zonas verdes (OpenStreetMap).
+- Vista 3D de edificios (lo primero que se aplaza si no da tiempo).
+- Recordar la última ruta. Sin modo sin conexión completo.
+
+## Técnica
+
+| Pieza | Elección |
+| --- | --- |
+| Base | React + TypeScript + Tailwind + Vite, PWA con vite-plugin-pwa |
+| Mapa | MapLibre GL JS con estilos de OpenFreeMap (sin clave; atribución "© OpenMapTiles, datos de OpenStreetMap") |
+| Sol | SunCalc |
+| Sombras | Turf.js: se proyecta cada edificio (plantas × 3 m) y cada copa de árbol según la altura y el acimut del sol |
+| Ruta | Grafo propio de la red peatonal + A\*; coste = metros × penalización por sol. En un Web Worker |
+| Buscador | Photon (komoot), con espera entre pulsaciones. Nominatim prohíbe el autocompletado |
+| Datos de Madrid | GitHub Actions descarga y procesa Catastro y arbolado en cada publicación y una vez al mes; se sirven como FlatGeobuf (GitHub Pages admite peticiones por rangos) |
+| Publicación | GitHub Pages con GitHub Actions |
+| Pruebas | Vitest |
+
+Nada depende del ordenador local: el autor entrega su PC de prácticas y seguirá desde otro equipo y otra cuenta de Claude.
+
+## Datos
+
+- **Catastro (INSPIRE Buildings):** Madrid es el código catastral 28900 (no el INE 28079). ZIP de unos 117 MB con GML en EPSG:25830. `BuildingPart` trae `numberOfFloorsAboveGround`. Atribución: "© Dirección General del Catastro".
+- **Arbolado de Madrid:** dataset "Arbolado en parques y zonas verdes de Madrid (detalle)", CC BY 4.0, EPSG:25830, con especie y altura. Sin diámetro de copa por árbol: se estima por altura y especie. Atribución: "Fuente: Ayuntamiento de Madrid – datos.madrid.es".
+- **OpenStreetMap:** red peatonal, fuentes y zonas verdes. ODbL: "© colaboradores de OpenStreetMap", visible en el mapa.
+
+## Diseño
+
+Seis opciones antes de programar: cuatro de estilo con la estructura estándar (mapa a pantalla completa y panel inferior) y dos con otra organización de la pantalla. Identidad propia, distinta del portfolio.
