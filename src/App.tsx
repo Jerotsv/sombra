@@ -5,6 +5,7 @@ import Sheet, { type TimeChoice } from './components/Sheet'
 import HowItWorks from './components/HowItWorks'
 import { initialLang, t, type Lang } from './i18n'
 import { requestRoute } from './lib/client'
+import { angleDiff, askCompass, gpsHeading, smoothHeading, watchCompass } from './lib/heading'
 import { madridIndex } from './lib/data'
 import type { RouteResult } from './lib/engine'
 import type { LngLat } from './lib/geo'
@@ -41,6 +42,8 @@ export default function App() {
   /** Durante la ruta el mapa te sigue, salvo que lo muevas con el dedo; «Centrar» lo vuelve a activar. */
   const [tracking, setTracking] = useState(true)
   const [recenter, setRecenter] = useState(0)
+  // Hacia dónde miras durante la ruta: brújula o, si no hay, la dirección en la que caminas.
+  const [heading, setHeading] = useState<number | null>(null)
   const [centering, setCentering] = useState(false)
   /** Aviso pequeño junto al botón de centrar: no sustituye al resultado de la ruta. */
   const [toast, setToast] = useState<string | null>(null)
@@ -91,9 +94,27 @@ export default function App() {
     return () => { alive = false }
   }, [from.mine]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!following) return
-    const id = navigator.geolocation.watchPosition((pos) => setUser([pos.coords.longitude, pos.coords.latitude]), () => {}, { enableHighAccuracy: true })
-    return () => navigator.geolocation.clearWatch(id)
+    if (!following) { setHeading(null); return }
+    let smooth: number | null = null
+    let shown: number | null = null
+    let shownAt = 0
+    let compassAt = 0
+    // Se actualiza como mucho cada 150 ms y si cambia más de 4°: así el mapa no tiembla.
+    const push = (deg: number) => {
+      smooth = smoothHeading(smooth, deg)
+      const now = Date.now()
+      if (shown !== null && (now - shownAt < 150 || Math.abs(angleDiff(shown, smooth)) < 4)) return
+      shown = smooth
+      shownAt = now
+      setHeading(Math.round(smooth))
+    }
+    const stopCompass = watchCompass((deg) => { compassAt = Date.now(); push(deg) })
+    const id = navigator.geolocation.watchPosition((pos) => {
+      setUser([pos.coords.longitude, pos.coords.latitude])
+      const g = gpsHeading(pos.coords)
+      if (g !== null && Date.now() - compassAt > 3000) push(g)
+    }, () => {}, { enableHighAccuracy: true })
+    return () => { stopCompass(); navigator.geolocation.clearWatch(id) }
   }, [following])
 
   const time = useCallback((): number => {
@@ -131,7 +152,7 @@ export default function App() {
   return (
     <main className="fixed inset-0 overflow-hidden">
       <h1 className="sr-only">{d.title}: {d.subtitle}</h1>
-      <MapView result={result} from={fromP} to={toP} user={user} bottomInset={sheetH} follow={following && tracking} recenter={recenter} onDetach={() => setTracking(false)} label={lang === 'es' ? 'Mapa' : 'Map'} />
+      <MapView result={result} from={fromP} to={toP} user={user} bottomInset={sheetH} follow={following && tracking} navigating={following} heading={heading} recenter={recenter} onDetach={() => setTracking(false)} label={lang === 'es' ? 'Mapa' : 'Map'} />
 
       <button
         aria-label={d.recenter}
@@ -217,7 +238,7 @@ export default function App() {
         onTime={setTimeChoice}
         onCustomTime={(v) => { setCustomTime(v); setTimeChoice('custom') }}
         onMode={setMode}
-        onStart={() => { setTracking(true); setFollowing(true) }}
+        onStart={() => { void askCompass(); setTracking(true); setFollowing(true) }}
         onStop={() => setFollowing(false)}
         onTryJuly={() => {
           const dt = new Date(time())

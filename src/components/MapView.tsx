@@ -50,7 +50,36 @@ interface Props {
   recenter?: number
   /** El usuario ha movido el mapa con el dedo. */
   onDetach?: () => void
+  /** Ruta empezada (aunque el mapa no te esté siguiendo porque lo has movido). */
+  navigating?: boolean
+  /** Hacia dónde miras, en grados (0 = norte). Durante la ruta, el haz apunta ahí y el mapa gira. */
+  heading?: number | null
 }
+
+const USER = '#5B8DB8'
+
+/** Haz de luz (cono que se difumina) apuntando hacia arriba; MapLibre lo gira con el rumbo. */
+function beamImage(): ImageData | null {
+  if (typeof OffscreenCanvas === 'undefined') return null
+  const size = 240 // 120 px en pantalla (pixelRatio 2)
+  const c = new OffscreenCanvas(size, size)
+  const ctx = c.getContext('2d')
+  if (!ctx) return null
+  const mid = size / 2
+  const g = ctx.createRadialGradient(mid, mid, 0, mid, mid, mid)
+  g.addColorStop(0, 'rgba(46,111,176,0.85)')
+  g.addColorStop(0.55, 'rgba(46,111,176,0.4)')
+  g.addColorStop(1, 'rgba(46,111,176,0)')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.moveTo(mid, mid)
+  ctx.arc(mid, mid, mid, -Math.PI / 2 - 0.62, -Math.PI / 2 + 0.62) // unos 70° de abertura
+  ctx.closePath()
+  ctx.fill()
+  return ctx.getImageData(0, 0, size, size)
+}
+
+const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const empty = { type: 'FeatureCollection' as const, features: [] }
 
@@ -67,13 +96,24 @@ export function centerOffset(sheetHeight = 0): [number, number] {
   return [(p.left - p.right) / 2, (p.top - p.bottom) / 2]
 }
 
+/**
+ * Desplazamiento al seguirte con el mapa girado: tu punto va más abajo, para ver más camino por delante
+ * (como si estuvieras detrás del punto).
+ */
+export function followOffset(sheetHeight = 0, ahead = false, height = typeof innerHeight !== 'undefined' ? innerHeight : 800): [number, number] {
+  const [x, y] = centerOffset(sheetHeight)
+  if (!ahead) return [x, y]
+  const p = viewPadding(sheetHeight)
+  return [x, Math.round(y + Math.max(0, height - p.top - p.bottom) * 0.22)]
+}
+
 export function viewPadding(sheetHeight = 0, wide = typeof innerWidth !== 'undefined' && innerWidth >= 768) {
   if (wide) return { top: 60, bottom: 60, left: 520, right: 60 }
   const sheet = sheetHeight || parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-h')) || 0
-  return { top: 150, bottom: sheet + 30, left: 40, right: 40 }
+  return { top: 150, bottom: sheet + 30, left: 40, right: 72 } // a la derecha, el botón de centrar
 }
 
-export default function MapView({ result, from, to, user, bottomInset, follow, label, recenter = 0, onDetach }: Props) {
+export default function MapView({ result, from, to, user, bottomInset, follow, label, recenter = 0, onDetach, navigating = false, heading = null }: Props) {
   const detach = useRef(onDetach)
   detach.current = onDetach
   const box = useRef<HTMLDivElement>(null)
@@ -122,7 +162,14 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       m.addSource('fountains', { type: 'geojson', data: empty })
       m.addLayer({ id: 'fountains', type: 'circle', source: 'fountains', minzoom: 14, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 3, 17, 6], 'circle-color': c.fountain, 'circle-stroke-color': c.route, 'circle-stroke-width': 1.5 } }, before)
       m.addSource('points', { type: 'geojson', data: empty })
-      m.addLayer({ id: 'points', type: 'circle', source: 'points', paint: { 'circle-radius': ['match', ['get', 'k'], 'to', 10, 'user', 8, 8], 'circle-color': ['match', ['get', 'k'], 'to', c.sun, 'user', '#5B8DB8', c.casing], 'circle-stroke-color': c.route, 'circle-stroke-width': 3 } })
+      // Durante la ruta: un haz hacia donde miras y una pulsación al empezar.
+      const beam = beamImage()
+      if (beam) {
+        m.addImage('beam', beam, { pixelRatio: 2 })
+        m.addLayer({ id: 'user-beam', type: 'symbol', source: 'points', filter: ['all', ['==', ['get', 'k'], 'user'], ['has', 'heading']], layout: { 'icon-image': 'beam', 'icon-rotate': ['get', 'heading'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } })
+      }
+      m.addLayer({ id: 'user-pulse', type: 'circle', source: 'points', filter: ['==', ['get', 'k'], 'user'], paint: { 'circle-radius': 8, 'circle-color': USER, 'circle-opacity': 0 } })
+      m.addLayer({ id: 'points', type: 'circle', source: 'points', paint: { 'circle-radius': ['match', ['get', 'k'], 'to', 10, 'user', 8, 8], 'circle-color': ['match', ['get', 'k'], 'to', c.sun, 'user', USER, c.casing], 'circle-stroke-color': c.route, 'circle-stroke-width': 3 } })
       return m
     })()
     ready.current.catch(() => {})
@@ -136,7 +183,8 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
     const all = r.segments.flatMap((s) => s.coords).concat(r.shortest)
     if (!all.length) return
     const b = all.reduce((bb, p) => bb.extend(p), new maplibregl.LngLatBounds(all[0], all[0]))
-    m.fitBounds(b, { padding: viewPadding(inset.current), duration: 600, maxZoom: 17 })
+    // La vista de la ruta entera siempre con el norte arriba (durante la ruta el mapa gira).
+    m.fitBounds(b, { padding: viewPadding(inset.current), bearing: 0, duration: 600, maxZoom: 17 })
   }
 
   // Fallo visto en las capturas (9 dic. 2026): al llegar el resultado el panel crece, y el encuadre
@@ -187,18 +235,48 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       const f: Feature[] = []
       if (from) f.push({ type: 'Feature', properties: { k: 'from' }, geometry: { type: 'Point', coordinates: from } })
       if (to) f.push({ type: 'Feature', properties: { k: 'to' }, geometry: { type: 'Point', coordinates: to } })
-      if (user) f.push({ type: 'Feature', properties: { k: 'user' }, geometry: { type: 'Point', coordinates: user } })
+      const facing = navigating && heading !== null
+      if (user) f.push({ type: 'Feature', properties: facing ? { k: 'user', heading } : { k: 'user' }, geometry: { type: 'Point', coordinates: user } })
       ;(m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: f })
-      if (follow && user) m.easeTo({ center: user, zoom: 17, offset: centerOffset(inset.current), duration: 500 })
+      // Siguiéndote: el mapa gira para que lo que tienes delante quede arriba.
+      if (follow && user) m.easeTo({ center: user, zoom: 17, bearing: facing ? heading : m.getBearing?.() ?? 0, offset: followOffset(inset.current, facing), duration: 400 })
       else if (!result && to) m.easeTo({ center: to, zoom: 15, offset: centerOffset(inset.current), duration: 500 })
       // Al elegir solo el origen (o «Mi ubicación»), el mapa va a él para que se vea dónde es.
       else if (!result && from) m.easeTo({ center: from, zoom: 16, offset: centerOffset(inset.current), duration: 500 })
     }, () => {})
-  }, [from, to, user, follow]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [from, to, user, follow, heading, navigating]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Al empezar la ruta, el punto pulsa una vez; al terminar, el mapa vuelve con el norte arriba.
+  const wasNavigating = useRef(false)
+  useEffect(() => {
+    if (!ready.current || navigating === wasNavigating.current) return
+    wasNavigating.current = navigating
+    ready.current.then((m) => {
+      if (!navigating) {
+        // Al terminar se vuelve a ver la ruta entera (y el norte arriba).
+        if (result) fitRoute(m, result)
+        else if ((m.getBearing?.() ?? 0) !== 0) m.easeTo({ bearing: 0, duration: 600 })
+        return
+      }
+      if (reducedMotion() || typeof requestAnimationFrame === 'undefined') return
+      const t0 = performance.now()
+      const step = (t: number) => {
+        const k = Math.min(1, (t - t0) / 1200)
+        m.setPaintProperty('user-pulse', 'circle-radius', 8 + 30 * k)
+        m.setPaintProperty('user-pulse', 'circle-opacity', 0.45 * (1 - k))
+        if (k < 1) requestAnimationFrame(step)
+      }
+      requestAnimationFrame(step)
+    }, () => {})
+  }, [navigating])
 
   useEffect(() => {
     if (!recenter || !ready.current) return
-    ready.current.then((m) => { if (user) m.easeTo({ center: user, zoom: Math.max(m.getZoom?.() ?? 16, 16), offset: centerOffset(inset.current), duration: 500 }) }, () => {})
+    ready.current.then((m) => {
+      if (!user) return
+      const facing = navigating && heading !== null
+      m.easeTo({ center: user, zoom: Math.max(m.getZoom?.() ?? 16, 16), ...(facing ? { bearing: heading } : {}), offset: followOffset(inset.current, facing), duration: 500 })
+    }, () => {})
   }, [recenter]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

@@ -6,7 +6,7 @@ import type { RouteRequest, RouteResult } from './lib/engine'
 
 // El mapa (WebGL) y el worker no existen en jsdom: se sustituyen por versiones simples.
 // Último estado que la app le pasó al mapa (para comprobar el seguimiento al andar).
-type MapProps = { user: [number, number] | null; follow: boolean; from: [number, number] | null; recenter: number; onDetach: () => void }
+type MapProps = { user: [number, number] | null; follow: boolean; from: [number, number] | null; recenter: number; onDetach: () => void; navigating?: boolean; heading?: number | null }
 const mapProps = vi.hoisted(() => ({ last: null as null | MapProps }))
 vi.mock('./components/MapView', () => ({
   default: (p: MapProps & { label: string }) => {
@@ -222,6 +222,40 @@ describe('la app', () => {
     await user.click(screen.getByRole('button', { name: 'Terminar' }))
     expect(mapProps.last?.follow).toBe(false)
     expect(stopped).toBe(true)
+  })
+
+  it('al empezar pide la brújula (en iPhone, con permiso) y el mapa recibe hacia dónde miras', async () => {
+    geolocation(true)
+    const requestPermission = vi.fn(async () => 'granted')
+    vi.stubGlobal('DeviceOrientationEvent', { requestPermission })
+    Object.assign(navigator.geolocation, { watchPosition: () => 3, clearWatch: () => {} })
+    try {
+      render(<App />)
+      const user = await chooseDestination()
+      await user.click(await screen.findByRole('button', { name: 'Empezar ruta' }))
+      expect(requestPermission).toHaveBeenCalled()
+      expect(mapProps.last?.navigating).toBe(true)
+      act(() => { window.dispatchEvent(Object.assign(new Event('deviceorientation'), { alpha: 10, webkitCompassHeading: 80 })) })
+      expect(mapProps.last?.heading).toBe(80)
+      await user.click(screen.getByRole('button', { name: 'Terminar' }))
+      expect(mapProps.last?.navigating).toBe(false)
+      expect(mapProps.last?.heading).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('sin brújula, usa la dirección en la que caminas (GPS), solo si te mueves', async () => {
+    geolocation(true)
+    let emit: PositionCallback = () => {}
+    Object.assign(navigator.geolocation, { watchPosition: (cb: PositionCallback) => { emit = cb; return 4 }, clearWatch: () => {} })
+    render(<App />)
+    const user = await chooseDestination()
+    await user.click(await screen.findByRole('button', { name: 'Empezar ruta' }))
+    act(() => emit({ coords: { longitude: -3.704, latitude: 40.4167, heading: 200, speed: 0.1 } } as GeolocationPosition))
+    expect(mapProps.last?.heading).toBeNull()
+    act(() => emit({ coords: { longitude: -3.7041, latitude: 40.4166, heading: 200, speed: 1.4 } } as GeolocationPosition))
+    expect(mapProps.last?.heading).toBe(200)
   })
 
   it('«Mi ubicación» dice dónde estás y el mapa lo marca', async () => {

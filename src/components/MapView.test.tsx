@@ -19,6 +19,10 @@ class FakeMap {
   easeTo = vi.fn()
   remove = vi.fn()
   setLayoutProperty = vi.fn()
+  setPaintProperty = vi.fn()
+  addImage = vi.fn()
+  bearing = 0
+  getBearing() { return this.bearing }
   isLoaded = false
   constructor(public opts: { style: { layers: { id: string; type: string }[]; sources: Record<string, unknown> } }) {
     this.layers = [...opts.style.layers]
@@ -70,6 +74,7 @@ const result: RouteResult = {
 }
 
 beforeEach(() => {
+  vi.unstubAllGlobals()
   maps.length = 0
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(STYLE))))
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
@@ -170,7 +175,7 @@ describe('mapa', () => {
     await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
     rerender({ user: [-3.7, 40.41], recenter: 1 })
     // sin «padding» (MapLibre lo dejaría fijado y se sumaría al encuadre de la ruta): se desplaza el centro
-    await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ offset: [0, (150 - 330) / 2] })))
+    await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ offset: [(40 - 72) / 2, (150 - 330) / 2] })))
     for (const [opts] of maps[0].easeTo.mock.calls) expect(opts).not.toHaveProperty('padding')
   })
 
@@ -221,5 +226,70 @@ describe('posición de los créditos', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  describe('durante la ruta', () => {
+    const me: [number, number] = [-3.704, 40.4165]
+    const lastEase = () => maps[0].easeTo.mock.calls.at(-1)![0]
+
+    it('el mapa gira hacia donde miras y tu punto baja para ver más camino por delante', async () => {
+      const { centerOffset } = await import('./MapView')
+      const { rerender } = await renderMap({ result })
+      await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalled())
+      rerender({ result, user: me, follow: true, navigating: true, heading: 90 })
+      await waitFor(() => expect(lastEase()).toMatchObject({ center: me, bearing: 90 }))
+      expect(lastEase().offset[1]).toBeGreaterThan(centerOffset(300)[1])
+      const pts = maps[0].getSource('points')!.setData.mock.calls.at(-1)![0].features
+      expect(pts.find((p: { properties: { k: string } }) => p.properties.k === 'user').properties.heading).toBe(90)
+    })
+
+    it('sin brújula ni rumbo del GPS, no gira ni hay haz', async () => {
+      const { rerender } = await renderMap({ result })
+      await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalled())
+      rerender({ result, user: me, follow: true, navigating: true, heading: null })
+      await waitFor(() => expect(lastEase()).toMatchObject({ center: me, bearing: 0 }))
+      const pts = maps[0].getSource('points')!.setData.mock.calls.at(-1)![0].features
+      expect(pts[0].properties).toEqual({ k: 'user' })
+    })
+
+    it('al terminar, vuelve a enseñar la ruta entera con el norte arriba', async () => {
+      const { rerender } = await renderMap({ result })
+      await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalled())
+      rerender({ result, user: me, follow: true, navigating: true, heading: 120 })
+      await waitFor(() => expect(lastEase()).toMatchObject({ bearing: 120 }))
+      maps[0].bearing = 120
+      const fits = maps[0].fitBounds.mock.calls.length
+      rerender({ result, user: me, follow: false, navigating: false, heading: null })
+      await waitFor(() => expect(maps[0].fitBounds.mock.calls.length).toBeGreaterThan(fits))
+      expect(maps[0].fitBounds.mock.calls.at(-1)![1]).toMatchObject({ bearing: 0 })
+    })
+
+    it('sin ruta, al terminar solo endereza el mapa', async () => {
+      const { rerender } = await renderMap()
+      await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
+      rerender({ user: me, follow: true, navigating: true, heading: 45 })
+      await waitFor(() => expect(lastEase()).toMatchObject({ bearing: 45 }))
+      maps[0].bearing = 45
+      rerender({ user: me, navigating: false })
+      await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith({ bearing: 0, duration: 600 }))
+    })
+
+    it('al empezar, el punto pulsa una vez', async () => {
+      vi.stubGlobal('requestAnimationFrame', (cb: (t: number) => void) => setTimeout(() => cb(performance.now() + 2000), 0))
+      const { rerender } = await renderMap({ result })
+      await waitFor(() => expect(maps[0]?.getLayer('user-pulse')).toBeTruthy())
+      rerender({ result, user: me, follow: true, navigating: true, heading: null })
+      await waitFor(() => expect(maps[0].setPaintProperty).toHaveBeenCalledWith('user-pulse', 'circle-opacity', 0))
+    })
+
+    it('con canvas disponible, añade el haz que gira con el rumbo', async () => {
+      const ctx = { createRadialGradient: () => ({ addColorStop() {} }), beginPath() {}, moveTo() {}, arc() {}, closePath() {}, fill() {}, getImageData: () => ({ width: 192, height: 192 }), fillStyle: '' }
+      vi.stubGlobal('OffscreenCanvas', class { getContext() { return ctx } })
+      await renderMap()
+      await waitFor(() => expect(maps[0]?.getLayer('user-beam')).toBeTruthy())
+      expect(maps[0].addImage).toHaveBeenCalledWith('beam', expect.anything(), { pixelRatio: 2 })
+      const ids = maps[0].layers.map((l) => l.id)
+      expect(ids.indexOf('user-beam')).toBeLessThan(ids.indexOf('points')) // el punto queda encima del haz
+    })
   })
 })

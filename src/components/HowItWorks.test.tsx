@@ -16,6 +16,12 @@ describe('Cómo funciona', () => {
     expect(text).toContain('2026-12-09')
   })
 
+  it.each([['es', /brújula/], ['en', /compass/]] as const)('explica en privacidad que la brújula no sale del móvil (%s)', (lang, word) => {
+    const { container } = render(<HowItWorks lang={lang} updated={null} onClose={vi.fn()} />)
+    const p = [...container.querySelectorAll('p, li')].find((el) => word.test(el.textContent ?? ''))
+    expect(p?.textContent).toMatch(lang === 'es' ? /no sale de tu dispositivo|Tampoco sale/ : /never leaves your device/)
+  })
+
   it('las fuentes enlazan con https y se abren aparte', () => {
     render(<HowItWorks lang="es" updated={null} onClose={vi.fn()} />)
     const external = screen.getAllByRole('link').filter((a) => a.getAttribute('target') === '_blank')

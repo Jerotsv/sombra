@@ -29,6 +29,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
       ] },
       { h: 'Privacidad', body: [
         'Tu ubicación solo se usa en tu dispositivo para calcular la ruta: no se guarda ni se envía a ningún servidor propio.',
+        'Durante la ruta, la brújula del móvil sirve para girar el mapa hacia donde miras. Tampoco sale de tu dispositivo. En iPhone se pide permiso al pulsar «Empezar ruta»; si no lo das, el mapa usa la dirección en la que caminas.',
         'Para buscar direcciones se consulta Photon (komoot) y, si tarda, Nominatim (OpenStreetMap), que también da la dirección de «Mi ubicación». Fuera de Madrid, para descargar las calles, los edificios y los árboles de la zona, Overpass (OpenStreetMap). Estos servicios reciben el texto buscado o el área del mapa, no quién eres.',
         'Las visitas se cuentan con GoatCounter: de forma anónima, sin cookies y sin guardar datos personales.',
       ] },
@@ -75,6 +76,7 @@ const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated
       ] },
       { h: 'Privacy', body: [
         'Your location is only used on your device to calculate the route: it is not stored or sent to any server of ours.',
+        'During a route, the phone compass turns the map to face where you are looking. It never leaves your device either. On iPhone, permission is asked when you tap «Start route»; if you decline, the map uses the direction you are walking in.',
         'Address search uses Photon (komoot) and, if it is slow, Nominatim (OpenStreetMap), which also gives the address of «My location». Outside Madrid, streets, buildings and trees for the area come from Overpass (OpenStreetMap). They receive the search text or the map area, not who you are.',
         'Visits are counted with GoatCounter: anonymously, without cookies and without storing personal data.',
       ] },

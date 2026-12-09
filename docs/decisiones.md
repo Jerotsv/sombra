@@ -94,3 +94,13 @@ Opciones en el lienzo https://claude.ai/artifact/KvijGNkuDkjyuUs6Pwx3pz (código
 ## Capa de sombra (9 dic. 2026)
 
 - En modo oscuro y en invierno (casi todo a la sombra), la capa se veía como un rectángulo negro y parecía que el mapa no cargaba. Ahora es más transparente en modo oscuro (opacidad 120 de 255) y sus bordes se difuminan a lo largo de 50 m, así que la zona calculada ya no se ve como una caja.
+
+## Navegación: haz y mapa que gira (9 dic. 2026)
+
+Petición del autor tras probarla: al pulsar «Empezar ruta», el punto debía cambiar para dar feedback, y el mapa debía girar para que quedes «detrás» del punto.
+
+- **Al empezar**, el punto pulsa una vez (sin animación si el sistema pide reducir movimiento). Aparece un haz azul, un cono de unos 70° que se difumina, hacia donde miras. Se eligió el haz y no un triángulo porque la brújula del móvil falla a menudo 15–30° en la ciudad: un cono ancho no promete más precisión de la que hay, y sirve también parado.
+- **El mapa gira** con tu orientación y tu punto baja en la pantalla (22 % de la parte visible) para ver más camino por delante. Si mueves el mapa con el dedo deja de seguirte; «Centrar» te devuelve, otra vez girado. Al terminar se vuelve a ver la ruta entera con el norte arriba.
+- **Orientación:** la brújula (Android, `deviceorientationabsolute`; iPhone, `webkitCompassHeading` con permiso, que se pide al pulsar «Empezar ruta»). Sin brújula, el rumbo del GPS cuando caminas a más de 0,7 m/s. Sin ninguno, el punto sin haz y el mapa sin girar.
+- **Suavizado:** se mezcla cada lectura con la anterior y el mapa solo se mueve si el giro pasa de 4°, como mucho cada 150 ms, para que no tiemble.
+- **Margen derecho** del encuadre en el móvil: 72 px, para que el botón de centrar no tape el destino.
