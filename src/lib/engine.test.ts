@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest'
+import { ShadeGrid, castShadows } from './shade'
+import { astar, routeFor, segmentShade, type Graph } from './route'
+import { sunAt } from './sun'
+
+describe('sombras', () => {
+  it('un edificio de 10 m con el sol a 45° proyecta 10 m de sombra hacia el este', () => {
+    const g = new ShadeGrid(0, 0, 60, 20, 1)
+    castShadows(g, [{ h: 10, ring: [0, 0, 10, 0, 10, 10, 0, 10] }], [], [1, 0], 1)
+    expect(g.isShade(5, 5)).toBe(true) // huella
+    expect(g.isShade(15, 5)).toBe(true) // sombra
+    expect(g.isShade(19.4, 5)).toBe(true)
+    expect(g.isShade(21, 5)).toBe(false) // fuera
+  })
+  it('la copa de un árbol da sombra desplazada', () => {
+    const g = new ShadeGrid(-20, -20, 20, 20, 1)
+    castShadows(g, [], [{ x: 0, y: 0, h: 10, r: 3 }], [0, -1], 1)
+    expect(g.isShade(0, -7)).toBe(true)
+    expect(g.isShade(0, 5)).toBe(false)
+  })
+  it('en una calle con aceras, cuenta la acera con sombra', () => {
+    const g = new ShadeGrid(-20, -20, 120, 20, 1)
+    g.fillPolygon([0, 3, 100, 3, 100, 8, 0, 8]) // franja de sombra en la acera norte
+    expect(segmentShade(g, [[0, 0], [100, 0]], 5)).toBeGreaterThan(0.95)
+    expect(segmentShade(g, [[0, 0], [100, 0]], 0)).toBe(0)
+  })
+})
+
+describe('sol', () => {
+  it('en Madrid a mediodía de julio el sol está alto y al sur, y la sombra va al norte', () => {
+    const s = sunAt(new Date('2026-07-15T12:15:00Z'), [-3.7038, 40.4168])
+    expect(s.up).toBe(true)
+    expect(s.altitude).toBeGreaterThan(1.1) // > 63°
+    expect(s.shadowDir[1]).toBeGreaterThan(0.9)
+  })
+  it('de noche no hay sol', () => {
+    expect(sunAt(new Date('2026-07-15T23:00:00Z'), [-3.7038, 40.4168]).up).toBe(false)
+  })
+})
+
+describe('ruta', () => {
+  // Dos caminos de 0 a 3: uno directo al sol (200 m) y otro con rodeo a la sombra (240 m).
+  const g: Graph = {
+    xy: [[0, 0], [100, 0], [0, 120], [200, 0]],
+    adj: [[], [], [], []],
+  }
+  const link = (a: number, b: number, len: number, shade: number) => {
+    g.adj[a].push({ to: b, len, shade, pts: [g.xy[a], g.xy[b]] })
+    g.adj[b].push({ to: a, len, shade, pts: [g.xy[b], g.xy[a]] })
+  }
+  link(0, 1, 100, 0)
+  link(1, 3, 100, 0)
+  link(0, 2, 120, 1)
+  link(2, 3, 120, 1)
+  it('la más corta ignora el sol', () => {
+    expect(astar(g, 0, 3, 0)!.length).toBe(200)
+  })
+  it('con preferencia por la sombra elige el rodeo si cabe en el +30 %', () => {
+    const r = routeFor(g, 0, 3, 'max')!
+    expect(r.route.length).toBe(240)
+    expect(r.route.shadeLen).toBe(240)
+    expect(r.shortest.length).toBe(200)
+  })
+})

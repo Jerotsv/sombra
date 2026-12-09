@@ -1,0 +1,48 @@
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+/* Piedra y pizarra: la ciudad al sol en piedra, la sombra en pizarra. */
+@theme {
+  --color-stone: #CBC2B4;
+  --color-block: #E2DCD2;
+  --color-slate: #34495A;
+  --color-slate-deep: #2A3C4A;
+  --color-slate-line: #556B7C;
+  --color-slate-soft: #4A6274;
+  --color-sun: #E9C77B;
+  --color-paper: #F4F1EC;
+  --color-paper-rule: #DDD6CB;
+  --color-ink: #22303B;
+  --color-mist: #C3CDD5;
+  --color-on-slate: #F4F1EC;
+  --color-mute: #5B6670;
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply bg-stone text-ink font-sans antialiased; overscroll-behavior: none; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-sun); outline-offset: 2px; border-radius: 6px; }
+}
+
+/* Noche: el mismo papel y la misma pizarra, con la luz apagada. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-stone: #2B3138;
+    --color-block: #39414A;
+    --color-paper: #1F262D;
+    --color-paper-rule: #39424C;
+    --color-ink: #E8E4DC;
+    --color-mute: #A9B2BA;
+    --color-slate: #16212A;
+    --color-slate-deep: #0F171E;
+    --color-slate-line: #33495A;
+    --color-slate-soft: #2C4252;
+  }
+}
+
+.maplibregl-ctrl-attrib { font-size: 11px; }
+.maplibregl-ctrl-bottom-right { bottom: var(--sheet-h, 0px); transition: bottom .25s; }
+@media (prefers-reduced-motion: reduce) { .maplibregl-ctrl-bottom-right { transition: none; } }

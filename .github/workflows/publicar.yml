@@ -1,0 +1,55 @@
+# Genera los datos de Madrid, comprueba el código y publica la web en GitHub Pages.
+# Se ejecuta en cada cambio en main, el día 1 de cada mes (datos frescos) y a mano.
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 4 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Fuentes de datos (caché de un mes)
+        uses: actions/cache@v4
+        with:
+          path: data-raw
+          key: data-raw-${{ github.run_id }}
+          restore-keys: data-raw-
+      - name: Borrar fuentes de más de 25 días
+        run: find data-raw -type f -mtime +25 -delete 2>/dev/null || true
+      - name: Preparar datos (Catastro, arbolado, OpenStreetMap)
+        run: npm run data
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

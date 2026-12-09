@@ -1,0 +1,149 @@
+import { useEffect, useRef } from 'react'
+import type { Lang } from '../i18n'
+
+const EMAIL = 'jeronimotsv@gmail.com'
+
+interface Section { h: string; body: (string | string[])[] }
+
+const CONTENT: Record<Lang, { title: string; lead: string; back: string; updated: string; sections: Section[]; sources: { name: string; what: string; license: string; url: string }[]; sourcesTitle: string; feedbackTitle: string; feedbackText: string; feedbackBtn: string; author: string }> = {
+  es: {
+    title: 'Cómo funciona',
+    lead: 'Sombra calcula el camino a pie con más sombra entre dos puntos, para la fecha y la hora que elijas. Esta página explica cómo lo hace, de dónde salen los datos y qué límites tiene.',
+    back: 'Volver al mapa',
+    updated: 'Datos de Madrid actualizados el',
+    sections: [
+      { h: 'Cómo se calcula la ruta', body: [[
+        'Posición del sol. Con la fecha, la hora y el lugar se calcula la altura del sol sobre el horizonte y su dirección.',
+        'Sombra de los edificios. Cada edificio proyecta una sombra cuya longitud depende de su altura (número de plantas × 3 m) y de la altura del sol.',
+        'Sombra de los árboles. Cada árbol inventariado proyecta la sombra de su copa, estimada a partir de su altura y del grosor del tronco.',
+        'Calles. Se revisa cada tramo de calle cada pocos metros y a ambos lados, porque se puede cambiar de acera. Así se obtiene qué parte del tramo va a la sombra.',
+        'Ruta. Se busca el camino que menos penaliza el sol. En modo Equilibrada o Máxima sombra, la ruta nunca es más de un 30 % más larga que la más corta.',
+      ]] },
+      { h: 'Cobertura y calidad de los datos', body: [
+        'El indicador del panel resume los datos de la zona de la ruta:',
+        ['Datos completos: edificios con altura y árboles (municipio de Madrid).', 'Datos parciales: solo una parte de la zona tiene datos de edificios.', 'Sin datos de edificios: la ruta se calcula, pero sin sombras fiables.'],
+      ] },
+      { h: 'Limitaciones', body: [
+        'La sombra es una estimación. No tiene en cuenta toldos, soportales, obras, nubes, ni árboles plantados o talados después de la última actualización. La altura de los edificios se estima por su número de plantas.',
+        'Sombra no sustituye a los avisos por calor de AEMET ni a las recomendaciones sanitarias. Con calor extremo, evita las horas centrales del día, bebe agua y busca lugares frescos.',
+      ] },
+      { h: 'Privacidad', body: [
+        'Tu ubicación solo se usa en tu dispositivo para calcular la ruta: no se guarda ni se envía a ningún servidor propio.',
+        'Para buscar direcciones se consulta Photon (komoot), y para descargar las calles de la zona, Overpass (OpenStreetMap). Estos servicios reciben el texto buscado o el área del mapa, no quién eres.',
+        'Las estadísticas de uso, si están activas, son anónimas, sin cookies (GoatCounter).',
+      ] },
+      { h: 'Accesibilidad', body: [
+        'La aplicación sigue las pautas WCAG 2.2 de nivel AA: contraste suficiente, uso con teclado y lectores de pantalla, y respeto a la preferencia de reducir el movimiento. Si encuentras una barrera, escríbenos.',
+      ] },
+    ],
+    sourcesTitle: 'Fuentes y licencias',
+    sources: [
+      { name: 'OpenStreetMap', what: 'Calles, caminos y mapa base', license: '© colaboradores de OpenStreetMap, licencia ODbL', url: 'https://www.openstreetmap.org/copyright' },
+      { name: 'OpenFreeMap / OpenMapTiles', what: 'Teselas del mapa base', license: '© OpenMapTiles', url: 'https://openfreemap.org' },
+      { name: 'Dirección General del Catastro', what: 'Edificios y número de plantas (INSPIRE)', license: '© Dirección General del Catastro', url: 'https://www.catastro.hacienda.gob.es' },
+      { name: 'Ayuntamiento de Madrid', what: 'Inventario de arbolado', license: 'Fuente: Ayuntamiento de Madrid – datos.madrid.es (CC BY 4.0)', url: 'https://datos.madrid.es' },
+      { name: 'Photon (komoot)', what: 'Búsqueda de direcciones', license: 'Datos de OpenStreetMap', url: 'https://photon.komoot.io' },
+    ],
+    feedbackTitle: 'Sugerencias y errores',
+    feedbackText: '¿Una ruta con sombra que no lo es, o una idea? Escríbenos a',
+    feedbackBtn: 'Enviar sugerencia',
+    author: 'Diseño y desarrollo: Jerónimo Tostado. Código abierto con licencia MIT.',
+  },
+  en: {
+    title: 'How it works',
+    lead: 'Sombra finds the walking route with the most shade between two points, for the date and time you choose. This page explains how, where the data comes from and what its limits are.',
+    back: 'Back to the map',
+    updated: 'Madrid data updated on',
+    sections: [
+      { h: 'How the route is calculated', body: [[
+        'Sun position. From the date, time and place we compute how high the sun is and where it is.',
+        'Building shadows. Each building casts a shadow whose length depends on its height (floors × 3 m) and on the height of the sun.',
+        'Tree shadows. Each surveyed tree casts the shadow of its crown, estimated from its height and trunk girth.',
+        'Streets. Every stretch of street is checked every few metres on both sides, because you can switch pavements. That gives the share of each stretch in the shade.',
+        'Route. We look for the path that penalises the sun the least. In Balanced or Most shade, the route is never more than 30% longer than the shortest.',
+      ]] },
+      { h: 'Coverage and data quality', body: [
+        'The panel indicator sums up the data around the route:',
+        ['Full data: buildings with height and trees (city of Madrid).', 'Partial data: only part of the area has building data.', 'No building data: the route is calculated, but without reliable shade.'],
+      ] },
+      { h: 'Limitations', body: [
+        'Shade is an estimate. It does not account for awnings, arcades, roadworks, clouds, or trees planted or removed after the last update. Building height is estimated from the number of floors.',
+        'Sombra does not replace AEMET heat warnings or health advice. In extreme heat, avoid the middle of the day, drink water and look for cool places.',
+      ] },
+      { h: 'Privacy', body: [
+        'Your location is only used on your device to calculate the route: it is not stored or sent to any server of ours.',
+        'Address search uses Photon (komoot), and street data comes from Overpass (OpenStreetMap). They receive the search text or the map area, not who you are.',
+        'Usage statistics, when enabled, are anonymous and cookie-free (GoatCounter).',
+      ] },
+      { h: 'Accessibility', body: [
+        'The app follows WCAG 2.2 level AA: sufficient contrast, keyboard and screen reader support, and respect for reduced motion. If you find a barrier, let us know.',
+      ] },
+    ],
+    sourcesTitle: 'Sources and licences',
+    sources: [
+      { name: 'OpenStreetMap', what: 'Streets, paths and base map', license: '© OpenStreetMap contributors, ODbL', url: 'https://www.openstreetmap.org/copyright' },
+      { name: 'OpenFreeMap / OpenMapTiles', what: 'Base map tiles', license: '© OpenMapTiles', url: 'https://openfreemap.org' },
+      { name: 'Dirección General del Catastro', what: 'Buildings and floor counts (INSPIRE)', license: '© Dirección General del Catastro', url: 'https://www.catastro.hacienda.gob.es' },
+      { name: 'Ayuntamiento de Madrid', what: 'Tree inventory', license: 'Source: Ayuntamiento de Madrid – datos.madrid.es (CC BY 4.0)', url: 'https://datos.madrid.es' },
+      { name: 'Photon (komoot)', what: 'Address search', license: 'OpenStreetMap data', url: 'https://photon.komoot.io' },
+    ],
+    feedbackTitle: 'Feedback and errors',
+    feedbackText: 'A “shady” route that isn’t, or an idea? Write to',
+    feedbackBtn: 'Send feedback',
+    author: 'Design and development: Jerónimo Tostado. Open source, MIT licence.',
+  },
+}
+
+export default function HowItWorks({ lang, updated, onClose }: { lang: Lang; updated: string | null; onClose: () => void }) {
+  const c = CONTENT[lang]
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { heading.current?.focus() }, [])
+  return (
+    <div className="fixed inset-0 z-30 overflow-y-auto bg-paper text-ink">
+      <div className="mx-auto max-w-[680px] px-5 pt-5 pb-16">
+        <button onClick={onClose} className="mb-6 flex h-11 items-center gap-2 rounded-xl border-[1.5px] border-paper-rule px-4 font-semibold">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+          {c.back}
+        </button>
+        <h1 ref={heading} tabIndex={-1} className="text-[40px] leading-[1.05] font-bold tracking-tight [text-wrap:balance] focus:outline-none">{c.title}</h1>
+        <p className="mt-4 text-[17px] leading-relaxed text-mute">{c.lead}</p>
+
+        {c.sections.map((s) => (
+          <section key={s.h} className="mt-10">
+            <h2 className="text-[22px] font-bold">{s.h}</h2>
+            {s.body.map((b, i) =>
+              Array.isArray(b) ? (
+                <ol key={i} className="mt-3 list-decimal space-y-2 pl-5 text-base leading-relaxed marker:font-bold marker:text-mute">
+                  {b.map((li) => <li key={li}>{li}</li>)}
+                </ol>
+              ) : (
+                <p key={i} className="mt-3 text-base leading-relaxed">{b}</p>
+              ),
+            )}
+          </section>
+        ))}
+
+        <section className="mt-10">
+          <h2 className="text-[22px] font-bold">{c.sourcesTitle}</h2>
+          <ul className="mt-3 divide-y divide-paper-rule border-y border-paper-rule">
+            {c.sources.map((s) => (
+              <li key={s.name} className="py-3">
+                <a href={s.url} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">{s.name}</a>
+                <span className="block text-[15px] text-mute">{s.what}. {s.license}</span>
+              </li>
+            ))}
+          </ul>
+          {updated && <p className="mt-3 text-sm text-mute">{c.updated} {updated}.</p>}
+        </section>
+
+        <section className="mt-10 rounded-2xl bg-slate p-5 text-on-slate">
+          <h2 className="text-[22px] font-bold">{c.feedbackTitle}</h2>
+          <p className="mt-2 text-base">{c.feedbackText} <span className="font-semibold">{EMAIL}</span>.</p>
+          <a href={`mailto:${EMAIL}?subject=Sombra`} className="mt-4 inline-flex h-12 items-center rounded-xl bg-sun px-5 font-bold text-slate-deep">{c.feedbackBtn}</a>
+        </section>
+
+        <p className="mt-8 text-sm text-mute">{c.author}</p>
+      </div>
+    </div>
+  )
+}

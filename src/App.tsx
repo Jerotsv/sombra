@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import MapView, { palette } from './components/MapView'
+import PlaceInput from './components/PlaceInput'
+import Sheet, { type TimeChoice } from './components/Sheet'
+import HowItWorks from './components/HowItWorks'
+import { initialLang, t, type Lang } from './i18n'
+import { requestRoute } from './lib/client'
+import { madridIndex } from './lib/data'
+import type { RouteResult } from './lib/engine'
+import type { LngLat } from './lib/geo'
+import type { Mode } from './lib/route'
+
+interface Point { label: string; p: LngLat | null; mine?: boolean }
+
+const pad = (n: number) => String(n).padStart(2, '0')
+const toLocalInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+
+function loadLast(): { from: Point; to: Point } | null {
+  try { return JSON.parse(localStorage.getItem('sombra.last') || 'null') } catch { return null }
+}
+
+export default function App() {
+  const [lang, setLang] = useState<Lang>(initialLang)
+  const d = t[lang]
+  const last = loadLast()
+  const [from, setFrom] = useState<Point>(last?.from && !last.from.mine ? last.from : { label: d.myLocation, p: null, mine: true })
+  const [to, setTo] = useState<Point>(last?.to ?? { label: '', p: null })
+  const [user, setUser] = useState<LngLat | null>(null)
+  const [timeChoice, setTimeChoice] = useState<TimeChoice>('now')
+  const [customTime, setCustomTime] = useState(toLocalInput(new Date()))
+  const [mode, setMode] = useState<Mode>('balanced')
+  const [result, setResult] = useState<RouteResult | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [following, setFollowing] = useState(false)
+  const [how, setHow] = useState(() => location.hash === '#como-funciona')
+  const [updated, setUpdated] = useState<string | null>(null)
+  const sheet = useRef<HTMLElement>(null)
+  const [sheetH, setSheetH] = useState(300)
+
+  useEffect(() => { document.documentElement.lang = lang; try { localStorage.setItem('sombra.lang', lang) } catch { /* */ } }, [lang])
+  useEffect(() => { madridIndex().then((i) => setUpdated(i?.updated ?? null)) }, [])
+  useEffect(() => {
+    const onHash = () => setHow(location.hash === '#como-funciona')
+    addEventListener('hashchange', onHash)
+    return () => removeEventListener('hashchange', onHash)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!sheet.current) return
+    const ro = new ResizeObserver(([e]) => setSheetH(innerWidth >= 768 ? 0 : e.target.getBoundingClientRect().height))
+    ro.observe(sheet.current)
+    return () => ro.disconnect()
+  }, [how])
+
+  // Ubicación: una vez para el origen; de forma continua mientras se sigue la ruta.
+  useEffect(() => {
+    if (!from.mine || !('geolocation' in navigator)) return
+    navigator.geolocation.getCurrentPosition(
+      (pos) => setUser([pos.coords.longitude, pos.coords.latitude]),
+      () => { setFrom({ label: '', p: null }); setError(d.errors.location) },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    )
+  }, [from.mine]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!following) return
+    const id = navigator.geolocation.watchPosition((pos) => setUser([pos.coords.longitude, pos.coords.latitude]), () => {}, { enableHighAccuracy: true })
+    return () => navigator.geolocation.clearWatch(id)
+  }, [following])
+
+  const time = useCallback((): number => {
+    const now = Date.now()
+    if (timeChoice === '1h') return now + 3600e3
+    if (timeChoice === '2h') return now + 7200e3
+    if (timeChoice === 'custom') return new Date(customTime).getTime() || now
+    return now
+  }, [timeChoice, customTime])
+
+  const fromP = from.mine ? user : from.p
+  const toP = to.p
+
+  useEffect(() => {
+    if (!fromP || !toP) { setResult(null); return }
+    let alive = true
+    setLoading(true)
+    setError(null)
+    requestRoute({ from: fromP, to: toP, time: time(), mode }, palette().shade)
+      .then((r) => { if (alive) setResult(r) })
+      .catch((e: Error) => { if (alive) { setResult(null); setError((d.errors as Record<string, string>)[e.message] ?? d.errors.generic) } })
+      .finally(() => { if (alive) setLoading(false) })
+    try { localStorage.setItem('sombra.last', JSON.stringify({ from, to })) } catch { /* */ }
+    return () => { alive = false }
+    // La posición en vivo no recalcula la ruta: solo origen, destino, hora y modo.
+  }, [from.mine ? (fromP ? 'me' : null) : fromP?.join(), toP?.join(), time, mode]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const month = new Date(time()).getMonth()
+  const showWinterHint = !!result && result.sunUp && (month <= 1 || month >= 10)
+
+  const openHow = (open: boolean) => {
+    if (open) history.pushState(null, '', '#como-funciona')
+    else if (location.hash) history.pushState(null, '', location.pathname + location.search)
+    setHow(open)
+  }
+
+  return (
+    <main className="fixed inset-0 overflow-hidden">
+      <h1 className="sr-only">{d.title}: {d.subtitle}</h1>
+      <MapView result={result} from={fromP} to={toP} user={user} bottomInset={sheetH} follow={following} label={lang === 'es' ? 'Mapa' : 'Map'} />
+
+      {!following && (
+        <div className="absolute inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-10 mx-auto max-w-[480px] md:left-4 md:mx-0 md:w-[456px]">
+          <div className="flex items-center justify-between px-1 pb-2">
+            <p className="text-[22px] font-bold tracking-tight text-ink [text-shadow:0_1px_0_var(--color-stone)]">Sombra</p>
+            <button onClick={() => setLang(lang === 'es' ? 'en' : 'es')} lang={lang === 'es' ? 'en' : 'es'} className="h-9 rounded-[10px] bg-paper/90 px-3 text-sm font-semibold text-ink shadow-[0_2px_8px_rgba(52,73,90,.15)]">
+              {d.langSwitch}
+            </button>
+          </div>
+          <div className="relative rounded-xl bg-paper px-4 py-1 shadow-[0_6px_18px_rgba(52,73,90,.18)]">
+            <PlaceInput
+              label={d.from}
+              value={from.label}
+              placeholder={d.fromPlaceholder}
+              lang={lang}
+              dot={palette().casing}
+              onText={(s) => setFrom({ label: s, p: null })}
+              onPick={(pl) => setFrom({ label: pl.name, p: pl.p })}
+            />
+            <div className="ml-[22px] border-t border-paper-rule" />
+            <PlaceInput
+              label={d.to}
+              value={to.label}
+              placeholder={d.toPlaceholder}
+              lang={lang}
+              dot={palette().sun}
+              strong
+              onText={(s) => setTo({ label: s, p: null })}
+              onPick={(pl) => setTo({ label: pl.name, p: pl.p })}
+            />
+            <button
+              aria-label={d.swap}
+              onClick={() => { if (to.p) { setFrom(to); setTo(from.mine ? { label: '', p: null } : from) } }}
+              className="absolute top-1/2 right-2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-mute"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" /></svg>
+            </button>
+          </div>
+          {from.mine === undefined && !from.p && from.label === '' && (
+            <button onClick={() => setFrom({ label: d.myLocation, p: null, mine: true })} className="mt-2 h-9 rounded-[10px] bg-paper/90 px-3 text-sm font-semibold text-ink">{d.myLocation}</button>
+          )}
+        </div>
+      )}
+
+      <Sheet
+        ref={sheet}
+        d={d}
+        hasDestination={!!toP}
+        timeChoice={timeChoice}
+        customTime={customTime}
+        mode={mode}
+        result={result}
+        loading={loading}
+        error={error}
+        following={following}
+        showWinterHint={showWinterHint}
+        onTime={setTimeChoice}
+        onCustomTime={(v) => { setCustomTime(v); setTimeChoice('custom') }}
+        onMode={setMode}
+        onStart={() => { if (!from.mine) setFollowing(true); else setFollowing(true) }}
+        onStop={() => setFollowing(false)}
+        onTryJuly={() => {
+          const dt = new Date(time())
+          dt.setMonth(6, 15)
+          if (dt.getTime() < Date.now()) dt.setFullYear(dt.getFullYear() + 1)
+          setCustomTime(toLocalInput(dt))
+          setTimeChoice('custom')
+        }}
+        onHow={() => openHow(true)}
+      />
+
+      {how && <HowItWorks lang={lang} updated={updated} onClose={() => openHow(false)} />}
+    </main>
+  )
+}

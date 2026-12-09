@@ -43,10 +43,10 @@ Registro de las decisiones de producto y técnicas tomadas antes de empezar (dic
 | Base | React + TypeScript + Tailwind + Vite, PWA con vite-plugin-pwa |
 | Mapa | MapLibre GL JS con estilos de OpenFreeMap (sin clave; atribución "© OpenMapTiles, datos de OpenStreetMap") |
 | Sol | SunCalc |
-| Sombras | Turf.js: se proyecta cada edificio (plantas × 3 m) y cada copa de árbol según la altura y el acimut del sol |
+| Sombras | Cuadrícula de 2 m propia (sin Turf.js): cada edificio (plantas × 3 m + 1) se barre en la dirección de la sombra y cada copa de árbol se pinta como un disco desplazado. Más rápido que operar con polígonos |
 | Ruta | Grafo propio de la red peatonal + A\*; coste = metros × penalización por sol. En un Web Worker |
 | Buscador | Photon (komoot), con espera entre pulsaciones. Nominatim prohíbe el autocompletado |
-| Datos de Madrid | GitHub Actions descarga y procesa Catastro y arbolado en cada publicación y una vez al mes; se sirven como FlatGeobuf (GitHub Pages admite peticiones por rangos) |
+| Datos de Madrid | GitHub Actions descarga y procesa Catastro y arbolado en cada publicación y una vez al mes; se sirven como teselas JSON de 0,005° (edificios, árboles y calles juntos; unos 86 MB en total). Más simple que FlatGeobuf y igual de rápido para áreas pequeñas |
 | Publicación | GitHub Pages con GitHub Actions |
 | Pruebas | Vitest |
 
@@ -57,6 +57,8 @@ Nada depende del ordenador local: el autor entrega su PC de prácticas y seguir�
 - **Catastro (INSPIRE Buildings):** Madrid es el código catastral 28900 (no el INE 28079). ZIP de unos 117 MB con GML en EPSG:25830. `BuildingPart` trae `numberOfFloorsAboveGround`. Atribución: "© Dirección General del Catastro".
 - **Arbolado de Madrid:** dataset "Arbolado en parques y zonas verdes de Madrid (detalle)", CC BY 4.0, EPSG:25830, con especie y altura. Sin diámetro de copa por árbol: se estima por altura y especie. Atribución: "Fuente: Ayuntamiento de Madrid – datos.madrid.es".
 - **OpenStreetMap:** red peatonal, fuentes y zonas verdes. ODbL: "© colaboradores de OpenStreetMap", visible en el mapa.
+- **Calles de Madrid precalculadas (9 dic. 2026):** el servidor público de Overpass devolvía 502 (saturado) en las pruebas. Por eso las calles de Madrid salen del extracto de Geofabrik (86 MB, se procesa en unos 10 s) y van en las mismas teselas. Overpass queda solo para fuera de Madrid (v2, beta).
+- **Arbolado:** el CSV trae `PERIMETRO` (cm) y `ALTURA_TOTAL` (m), pero no la copa. Radio de copa = media de 0,28 × altura y 0,6 + perímetro/60, entre 1 y 9 m.
 
 ## Diseño
 

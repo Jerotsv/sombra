@@ -1,0 +1,136 @@
+import { forwardRef } from 'react'
+import type { Dict } from '../i18n'
+import type { RouteResult } from '../lib/engine'
+import { WALK_M_PER_MIN } from '../lib/engine'
+import type { Mode } from '../lib/route'
+
+export type TimeChoice = 'now' | '1h' | '2h' | 'custom'
+
+interface Props {
+  d: Dict
+  hasDestination: boolean
+  timeChoice: TimeChoice
+  customTime: string
+  mode: Mode
+  result: RouteResult | null
+  loading: boolean
+  error: string | null
+  following: boolean
+  showWinterHint: boolean
+  onTime: (c: TimeChoice) => void
+  onCustomTime: (v: string) => void
+  onMode: (m: Mode) => void
+  onStart: () => void
+  onStop: () => void
+  onTryJuly: () => void
+  onHow: () => void
+}
+
+const minutes = (m: number) => Math.max(1, Math.round(m / WALK_M_PER_MIN))
+
+const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
+  const { d, result } = p
+  const chip = (on: boolean) =>
+    `h-9 shrink-0 rounded-[10px] border-[1.5px] px-3 text-sm whitespace-nowrap transition-colors ${on ? 'border-sun bg-sun font-bold text-slate-deep' : 'border-slate-line font-medium text-on-slate'}`
+  const sunMin = result ? Math.round(((100 - result.shortShadePct) / 100) * result.shortLength / WALK_M_PER_MIN - ((100 - result.shadePct) / 100) * result.length / WALK_M_PER_MIN) : 0
+
+  return (
+    <section ref={ref} aria-label={d.title} className="absolute inset-x-0 bottom-0 z-10 mx-auto flex max-w-[480px] flex-col gap-3 rounded-t-[22px] bg-slate px-5 pt-3 pb-[max(18px,env(safe-area-inset-bottom))] text-on-slate shadow-[0_-8px_24px_rgba(0,0,0,.18)] md:bottom-4 md:left-4 md:mx-0 md:rounded-[22px]">
+      <div aria-hidden="true" className="h-1 w-10 self-center rounded-full bg-slate-line" />
+
+      {p.following ? (
+        <>
+          <p className="text-[15px] text-mist">{d.following}</p>
+          {result && <p className="text-3xl font-bold tracking-tight">{result.shadePct} % <span className="text-base font-medium text-mist">{d.shadeOfWay}</span></p>}
+          <button onClick={p.onStop} className="h-13 rounded-xl bg-sun text-[17px] font-bold text-slate-deep">{d.stop}</button>
+        </>
+      ) : (
+        <>
+          <div className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none]">
+            <button className={chip(p.timeChoice === 'now')} onClick={() => p.onTime('now')}>{d.now}</button>
+            <button className={chip(p.timeChoice === '1h')} onClick={() => p.onTime('1h')}>{d.in1h}</button>
+            <button className={chip(p.timeChoice === '2h')} onClick={() => p.onTime('2h')}>{d.in2h}</button>
+            <label className={`${chip(p.timeChoice === 'custom')} relative flex items-center`}>
+              <span className="sr-only">{d.pickTime}</span>
+              <input
+                type="datetime-local"
+                value={p.customTime}
+                onChange={(e) => p.onCustomTime(e.target.value)}
+                className="w-[150px] bg-transparent text-sm [color-scheme:dark] focus:outline-none"
+              />
+            </label>
+          </div>
+
+          <div role="group" aria-label={d.modeGroup} className="flex rounded-[10px] bg-slate-deep p-1">
+            {(['short', 'balanced', 'max'] as Mode[]).map((m) => (
+              <button
+                key={m}
+                aria-pressed={p.mode === m}
+                onClick={() => p.onMode(m)}
+                className={`h-10 flex-1 rounded-md text-[13px] transition-colors ${p.mode === m ? 'bg-slate-soft font-bold text-on-slate' : 'font-medium text-mist'}`}
+              >
+                {d.modes[m]}
+              </button>
+            ))}
+          </div>
+
+          {!p.hasDestination ? (
+            <div className="py-2">
+              <p className="text-xl font-bold">{d.emptyTitle}</p>
+              <p className="mt-1 text-[15px] text-mist">{d.emptyText}</p>
+            </div>
+          ) : p.error ? (
+            <p role="alert" className="py-2 text-[15px] text-on-slate">{p.error}</p>
+          ) : !result || p.loading ? (
+            <p aria-live="polite" className="flex items-center gap-3 py-4 text-[15px] text-mist">
+              <span className="size-4 animate-spin rounded-full border-2 border-sun border-t-transparent motion-reduce:animate-none" />
+              {d.calculating}
+            </p>
+          ) : (
+            <>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-[38px] leading-none font-bold tracking-tight">{result.shadePct} %</p>
+                  <p className="mt-1 text-sm text-mist">{d.shadeOfWay}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[22px] leading-tight font-semibold">{d.minutes(minutes(result.length))}</p>
+                  <p className="mt-1 text-sm text-mist">{d.km(result.length / 1000)}</p>
+                </div>
+              </div>
+              {!result.sunUp ? (
+                <p className="text-sm text-mist">{d.night}</p>
+              ) : (
+                <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5 text-[13px]">
+                  <span>{d.thisRoute}</span>
+                  <span className="h-1.5 overflow-hidden rounded-full bg-slate-deep"><span className="block h-full bg-sun" style={{ width: `${result.shadePct}%` }} /></span>
+                  <span>{d.extra(minutes(result.length) - minutes(result.shortLength))}</span>
+                  <span className="text-mist">{d.shortest}</span>
+                  <span className="h-1.5 overflow-hidden rounded-full bg-slate-deep"><span className="block h-full bg-[#8A9BA8]" style={{ width: `${result.shortShadePct}%` }} /></span>
+                  <span className="text-mist">{result.shortShadePct} %{sunMin > 0 ? ` · ${d.lessSun(sunMin)}` : ''}</span>
+                </div>
+              )}
+              {p.showWinterHint && (
+                <p className="text-[13px] text-mist">
+                  {d.winterHint}{' '}
+                  <button onClick={p.onTryJuly} className="font-semibold text-sun underline underline-offset-2">{d.tryJuly}</button>
+                </p>
+              )}
+              <button onClick={p.onStart} className="h-13 rounded-xl bg-sun text-[17px] font-bold text-slate-deep">{d.start}</button>
+            </>
+          )}
+        </>
+      )}
+
+      <div className="flex items-center justify-between text-[13px] text-mist">
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden="true" className={`size-2 rounded-full ${result?.quality === 'full' ? 'bg-sun' : 'bg-mist'}`} />
+          {result ? d.quality[result.quality] : d.subtitle}
+        </span>
+        <a href="#como-funciona" onClick={(e) => { e.preventDefault(); p.onHow() }} className="font-semibold text-on-slate">{d.how}</a>
+      </div>
+    </section>
+  )
+})
+
+export default Sheet
