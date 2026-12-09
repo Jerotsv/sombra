@@ -112,6 +112,14 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
             </p>
           ) : !p.hasDestination ? (
             <div className="py-2">
+              {/* Bienvenida: el único momento en que hace falta presentarse. Desaparece al elegir destino. */}
+              <div className="mb-4 flex items-center gap-3">
+                <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={44} height={44} className="size-11 shrink-0 rounded-[12px] ring-1 ring-slate-line" />
+                <p className="leading-tight">
+                  <span className="block text-[17px] font-bold">{d.title}</span>
+                  <span className="block text-sm text-mist">{d.subtitle}</span>
+                </p>
+              </div>
               <p className="text-xl font-bold">{d.emptyTitle}</p>
               <p className="mt-1 text-[15px] text-mist">{d.emptyText}</p>
             </div>
@@ -158,8 +166,8 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
 
       {!collapsed && <div className="flex items-center justify-between gap-3 text-[13px] text-mist">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${result?.quality === 'full' ? 'bg-sun' : 'bg-mist'}`} />
-          <span className="truncate">{result ? d.quality[result.quality] : d.subtitle}</span>
+          {result && <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${result.quality === 'full' ? 'bg-sun' : 'bg-mist'}`} />}
+          {result && <span className="truncate">{d.quality[result.quality]}</span>}
         </span>
         <span className="flex shrink-0 items-center gap-4 whitespace-nowrap">
           {!p.following && <button onClick={p.onLang} lang={d.langSwitch === 'English' ? 'en' : 'es'} className="font-semibold text-on-slate">{d.langSwitch}</button>}

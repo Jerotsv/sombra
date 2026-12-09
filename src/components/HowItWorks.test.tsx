@@ -43,4 +43,19 @@ describe('Cómo funciona', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Volver al mapa' }))
     expect(onClose).toHaveBeenCalled()
   })
+
+  it.each([['es', 'Hecho por'], ['en', 'Made by']] as const)('la cabecera dice quién la ha hecho y enlaza al portfolio (%s)', (lang, made) => {
+    const { container } = render(<HowItWorks lang={lang} updated={null} onClose={vi.fn()} />)
+    const header = container.querySelector('header')!
+    expect(header.querySelector('img[src$="icon.svg"]')).not.toBeNull()
+    expect(header.textContent).toContain(made)
+    const me = screen.getByRole('link', { name: 'Jerónimo Tostado' })
+    expect(me).toHaveAttribute('href', 'https://jerotsv.github.io/')
+    expect(me).toHaveAttribute('target', '_blank')
+  })
+
+  it('enlaza al código abierto en GitHub', () => {
+    render(<HowItWorks lang="es" updated={null} onClose={vi.fn()} />)
+    expect(screen.getByRole('link', { name: /código/i })).toHaveAttribute('href', 'https://github.com/Jerotsv/sombra')
+  })
 })

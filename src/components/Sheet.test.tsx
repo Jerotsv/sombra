@@ -45,6 +45,21 @@ function setup(over: Partial<Parameters<typeof Sheet>[0]> = {}) {
 }
 
 describe('panel inferior', () => {
+  it('sin destino se presenta: icono, nombre y para qué sirve', () => {
+    setup({ hasDestination: false, result: null })
+    expect(screen.getByText('Sombra')).toBeInTheDocument()
+    expect(screen.getByText(t.es.subtitle)).toBeInTheDocument()
+    const icon = document.querySelector('img[src$="icon.svg"]')
+    expect(icon).not.toBeNull()
+    expect(icon).toHaveAttribute('alt', '') // decorativo: el nombre ya está escrito al lado
+  })
+
+  it('con una ruta ya no se presenta (el espacio es para el resultado)', () => {
+    setup()
+    expect(screen.queryByText('Sombra')).toBeNull()
+    expect(document.querySelector('img[src$="icon.svg"]')).toBeNull()
+  })
+
   it('sin destino invita a elegirlo', () => {
     setup({ hasDestination: false, result: null })
     expect(screen.getByText(t.es.emptyTitle)).toBeInTheDocument()
