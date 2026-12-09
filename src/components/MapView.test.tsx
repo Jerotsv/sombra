@@ -158,13 +158,37 @@ describe('mapa', () => {
     const { rerender } = await renderMap({ user: [-3.7, 40.41] })
     await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
     rerender({ user: [-3.7, 40.41], recenter: 1 })
-    await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ padding: expect.objectContaining({ top: 150, bottom: 330 }) })))
+    // sin «padding» (MapLibre lo dejaría fijado y se sumaría al encuadre de la ruta): se desplaza el centro
+    await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ offset: [0, (150 - 330) / 2] })))
+    for (const [opts] of maps[0].easeTo.mock.calls) expect(opts).not.toHaveProperty('padding')
   })
 
   it('los créditos (Catastro, Ayuntamiento y los del mapa base) están en el propio mapa, plegados en la «i»', async () => {
     await renderMap()
     await waitFor(() => expect(attributions.length).toBeGreaterThan(0))
     expect(attributions.at(-1)).toMatchObject({ compact: true, customAttribution: expect.stringMatching(/Catastro.*Ayuntamiento de Madrid/) })
+  })
+})
+
+describe('encuadre de la ruta', () => {
+  it('si el panel cambia de altura (crece con el resultado, o se pliega), vuelve a encuadrar la ruta entera', async () => {
+    vi.stubGlobal('innerWidth', 390)
+    const { rerender } = await renderMap({ result, bottomInset: 250 })
+    await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalled())
+    rerender({ result, bottomInset: 470 })
+    await waitFor(() => expect(maps[0].fitBounds).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ padding: expect.objectContaining({ bottom: 500 }) })))
+    rerender({ result, bottomInset: 80 })
+    await waitFor(() => expect(maps[0].fitBounds).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ padding: expect.objectContaining({ bottom: 110 }) })))
+  })
+
+  it('durante la navegación no reencuadra (el mapa te sigue a ti)', async () => {
+    vi.stubGlobal('innerWidth', 390)
+    const { rerender } = await renderMap({ result, bottomInset: 250 })
+    await waitFor(() => expect(maps[0]?.fitBounds).toHaveBeenCalled())
+    const n = maps[0].fitBounds.mock.calls.length
+    rerender({ result, bottomInset: 200, follow: true, user: [-3.704, 40.4165] })
+    await new Promise((r) => setTimeout(r, 250))
+    expect(maps[0].fitBounds.mock.calls.length).toBe(n)
   })
 })
 
