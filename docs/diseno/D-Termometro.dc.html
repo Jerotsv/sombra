@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>D · Termómetro</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;700&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+body{margin:0}
+button,input{font:inherit}
+a{color:inherit}
+</style>
+</helmet>
+<div style="width:390px;height:844px;position:relative;overflow:hidden;font-family:'IBM Plex Sans',system-ui,sans-serif">
+<svg viewBox="0 0 390 520" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;display:block" aria-hidden="true"><rect x="0" y="0" width="390" height="520" fill="#FFFFFF" ></rect><rect x="126" y="20" width="15" height="90" fill="#2D6CDF" opacity="0.18"></rect><rect x="262" y="20" width="15" height="90" fill="#2D6CDF" opacity="0.18"></rect><rect x="126" y="128" width="15" height="120" fill="#2D6CDF" opacity="0.18"></rect><rect x="202" y="128" width="15" height="120" fill="#2D6CDF" opacity="0.18"></rect><rect x="378" y="128" width="15" height="120" fill="#2D6CDF" opacity="0.18"></rect><rect x="126" y="266" width="15" height="110" fill="#2D6CDF" opacity="0.18"></rect><rect x="262" y="266" width="15" height="110" fill="#2D6CDF" opacity="0.18"></rect><rect x="378" y="266" width="15" height="110" fill="#2D6CDF" opacity="0.18"></rect><rect x="126" y="394" width="15" height="110" fill="#2D6CDF" opacity="0.18"></rect><rect x="262" y="394" width="15" height="110" fill="#2D6CDF" opacity="0.18"></rect><rect x="378" y="394" width="15" height="110" fill="#2D6CDF" opacity="0.18"></rect><rect x="16" y="20" width="110" height="90" fill="#E6E6E3" rx="3"></rect><rect x="142" y="20" width="120" height="90" fill="#E6E6E3" rx="3"></rect><rect x="16" y="128" width="110" height="120" fill="#E6E6E3" rx="3"></rect><rect x="142" y="128" width="60" height="120" fill="#E6E6E3" rx="3"></rect><rect x="218" y="128" width="160" height="120" fill="#E6E6E3" rx="3"></rect><rect x="16" y="266" width="110" height="110" fill="#E6E6E3" rx="3"></rect><rect x="142" y="266" width="120" height="110" fill="#E6E6E3" rx="3"></rect><rect x="278" y="266" width="100" height="110" fill="#E6E6E3" rx="3"></rect><rect x="16" y="394" width="110" height="110" fill="#E6E6E3" rx="3"></rect><rect x="142" y="394" width="120" height="110" fill="#E6E6E3" rx="3"></rect><rect x="278" y="394" width="100" height="110" fill="#E6E6E3" rx="3"></rect><rect x="278" y="20" width="100" height="90" fill="#DDEBD5" rx="3"></rect><circle cx="300" cy="45" r="9" fill="#5A8F5E"></circle><circle cx="330" cy="70" r="9" fill="#5A8F5E"></circle><circle cx="355" cy="40" r="9" fill="#5A8F5E"></circle><circle cx="305" cy="88" r="9" fill="#5A8F5E"></circle><circle cx="350" cy="92" r="9" fill="#5A8F5E"></circle><circle cx="156" cy="123" r="11" fill="#2D6CDF" opacity="0.18"></circle><circle cx="150" cy="119" r="6.5" fill="#5A8F5E"></circle><circle cx="178" cy="123" r="11" fill="#2D6CDF" opacity="0.18"></circle><circle cx="172" cy="119" r="6.5" fill="#5A8F5E"></circle><circle cx="200" cy="123" r="11" fill="#2D6CDF" opacity="0.18"></circle><circle cx="194" cy="119" r="6.5" fill="#5A8F5E"></circle><circle cx="232" cy="123" r="11" fill="#2D6CDF" opacity="0.18"></circle><circle cx="226" cy="119" r="6.5" fill="#5A8F5E"></circle><circle cx="254" cy="123" r="11" fill="#2D6CDF" opacity="0.18"></circle><circle cx="248" cy="119" r="6.5" fill="#5A8F5E"></circle><path d="M134 510 L134 385 L270 385 L270 62" fill="none" stroke="#F0532D" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 0"></path><path d="M134 510 L134 385" fill="none" stroke="#2D6CDF" stroke-width="7" stroke-linecap="round"></path><path d="M134 385 L134 119" fill="none" stroke="#2D6CDF" stroke-width="7" stroke-linecap="round"></path><path d="M134 119 L270 119" fill="none" stroke="#5FA0E8" stroke-width="7" stroke-linecap="round"></path><path d="M270 119 L270 62" fill="none" stroke="#F0A23A" stroke-width="7" stroke-linecap="round"></path><circle cx="134" cy="510" r="9" fill="#111111" stroke="#ffffff" stroke-width="3"></circle><circle cx="270" cy="62" r="11" fill="#F0532D" stroke="#111111" stroke-width="3"></circle></svg><p style="position:absolute;right:8px;margin:0;font-size:10px;line-height:1.3;color:#333333;background:rgba(255,255,255,.85);padding:2px 5px;border-radius:3px;bottom:404px">© OpenStreetMap · Catastro · Ayto. Madrid</p>
+<div style="position:absolute;top:16px;left:16px;right:16px;background:#FFFFFF;border-radius:2px;box-shadow:0 0 0 1.5px #111111;padding:6px 14px;">
+<label style="display:flex;align-items:center;gap:10px;height:40px;border-bottom:1px solid #CFCFCB"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="#111111"></circle></svg><span style="position:absolute;left:-9999px">Origen</span><input value="Mi ubicación" style="border:0;background:transparent;color:#111111;font-size:16px;width:100%;outline-offset:2px"></label>
+<label style="display:flex;align-items:center;gap:10px;height:40px"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="#F0532D"></circle></svg><span style="position:absolute;left:-9999px">Destino</span><input value="Parque del Retiro" style="border:0;background:transparent;color:#111111;font-size:16px;font-weight:600;width:100%"></label>
+</div>
+<section style="position:absolute;left:0;right:0;bottom:0;height:396px;background:#FFFFFF;color:#111111;border-radius:0px 0px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.14);box-sizing:border-box;padding:14px 20px 18px;display:flex;flex-direction:column;gap:12px">
+
+<div style="width:40px;height:4px;border-radius:2px;background:#CFCFCB;align-self:center"></div>
+<div style="display:flex;gap:8px"><button style="height:36px;padding:0 12px;border-radius:2px;border:1.5px solid #CFCFCB;background:transparent;color:#111111;font-size:14px;font-weight:500;white-space:nowrap">Ahora</button><button style="height:36px;padding:0 12px;border-radius:2px;border:1.5px solid #CFCFCB;background:transparent;color:#111111;font-size:14px;font-weight:500;white-space:nowrap">En 1 h</button><button style="height:36px;padding:0 12px;border-radius:2px;border:1.5px solid #CFCFCB;background:transparent;color:#111111;font-size:14px;font-weight:500;white-space:nowrap">En 2 h</button><button style="height:36px;padding:0 12px;border-radius:2px;border:1.5px solid #111111;background:#111111;color:#FFFFFF;font-size:14px;font-weight:600;white-space:nowrap">Hoy, 17:30</button></div>
+<div role="group" aria-label="Preferencia de ruta" style="display:flex;padding:4px;background:#F1F1EE;border-radius:2px"><button aria-pressed="false" style="flex:1;height:40px;border:0;border-radius:2px;background:transparent;color:#55565A;font-size:13px;font-weight:500">Más corta</button><button aria-pressed="true" style="flex:1;height:40px;border:0;border-radius:2px;background:#111111;color:#FFFFFF;font-size:13px;font-weight:700">Equilibrada</button><button aria-pressed="false" style="flex:1;height:40px;border:0;border-radius:2px;background:transparent;color:#55565A;font-size:13px;font-weight:500">Máxima sombra</button></div>
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
+<div><p style="margin:0;font-size:38px;line-height:1;font-weight:700;letter-spacing:-.02em;font-family:'IBM Plex Sans Condensed',sans-serif;">72 %</p><p style="margin:4px 0 0;font-size:14px;color:#55565A">del camino a la sombra</p></div>
+<div style="text-align:right"><p style="margin:0;font-size:22px;font-weight:600;line-height:1.1">24 min</p><p style="margin:4px 0 0;font-size:14px;color:#55565A">1,9 km</p></div>
+</div>
+<div><div style="display:flex;justify-content:space-between;font-size:13px;color:#55565A;margin-bottom:6px"><span>Sombra</span><span>Sol</span></div><div style="position:relative;height:12px;background:linear-gradient(90deg,#2D6CDF,#9CC3F0 45%,#F6C35A 70%,#F0532D)"><span style="position:absolute;left:28%;top:-5px;width:3px;height:22px;background:#111111"></span><span style="position:absolute;left:69%;top:-5px;width:3px;height:22px;background:#F0532D"></span></div><div style="display:flex;justify-content:space-between;font-size:13px;margin-top:8px"><span style="font-weight:600">Esta ruta</span><span style="color:#B8371A">Ruta más corta: 69 % al sol</span></div></div>
+<button style="height:52px;border:0;border-radius:2px;background:#111111;color:#FFFFFF;font-size:17px;font-weight:700">Empezar ruta</button>
+<div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#55565A"><span style="display:flex;align-items:center;gap:6px"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="#2D6CDF"></circle></svg>Datos completos en esta zona</span><a href="#como-funciona" style="color:#111111;font-weight:600">Cómo funciona</a></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

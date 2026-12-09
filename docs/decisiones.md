@@ -61,3 +61,5 @@ Nada depende del ordenador local: el autor entrega su PC de pr√°cticas y seguir√
 ## Dise√±o
 
 Seis opciones antes de programar: cuatro de estilo con la estructura est√°ndar (mapa a pantalla completa y panel inferior) y dos con otra organizaci√≥n de la pantalla. Identidad propia, distinta del portfolio.
+
+ Las seis opciones est·n en el lienzo https://claude.ai/artifact/KvijGNkuDkjyuUs6Pwx3pz y su cÛdigo en docs/diseno/ (opciones-gen.mjs las genera).
