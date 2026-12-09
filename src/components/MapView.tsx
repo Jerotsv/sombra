@@ -54,6 +54,16 @@ interface Props {
 
 const empty = { type: 'FeatureCollection' as const, features: [] }
 
+/**
+ * Márgenes de la parte del mapa que se ve: debajo del buscador y encima del panel (móvil),
+ * o a la derecha del panel (escritorio). Así lo que se centra no queda tapado.
+ */
+export function viewPadding(fallbackSheet = 0, wide = typeof innerWidth !== 'undefined' && innerWidth >= 768) {
+  if (wide) return { top: 60, bottom: 60, left: 520, right: 60 }
+  const sheet = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-h')) || fallbackSheet
+  return { top: 150, bottom: sheet + 30, left: 40, right: 40 }
+}
+
 export default function MapView({ result, from, to, user, bottomInset, follow, label, recenter = 0, onDetach }: Props) {
   const detach = useRef(onDetach)
   detach.current = onDetach
@@ -130,7 +140,7 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
         const all = result.segments.flatMap((s) => s.coords).concat(result.shortest)
         if (all.length) {
           const b = all.reduce((bb, p) => bb.extend(p), new maplibregl.LngLatBounds(all[0], all[0]))
-          m.fitBounds(b, { padding: innerWidth >= 768 ? { top: 60, bottom: 60, left: 520, right: 60 } : { top: 150, bottom: (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-h')) || bottomInset) + 30, left: 40, right: 40 }, duration: 600, maxZoom: 17 })
+          m.fitBounds(b, { padding: viewPadding(bottomInset), duration: 600, maxZoom: 17 })
         }
       }
     }, () => {})
@@ -145,16 +155,16 @@ export default function MapView({ result, from, to, user, bottomInset, follow, l
       if (to) f.push({ type: 'Feature', properties: { k: 'to' }, geometry: { type: 'Point', coordinates: to } })
       if (user) f.push({ type: 'Feature', properties: { k: 'user' }, geometry: { type: 'Point', coordinates: user } })
       ;(m.getSource('points') as GeoJSONSource).setData({ type: 'FeatureCollection', features: f })
-      if (follow && user) m.easeTo({ center: user, zoom: 17, duration: 500 })
-      else if (!result && to) m.easeTo({ center: to, zoom: 15, duration: 500 })
+      if (follow && user) m.easeTo({ center: user, zoom: 17, padding: viewPadding(bottomInset), duration: 500 })
+      else if (!result && to) m.easeTo({ center: to, zoom: 15, padding: viewPadding(bottomInset), duration: 500 })
       // Al elegir solo el origen (o «Mi ubicación»), el mapa va a él para que se vea dónde es.
-      else if (!result && from) m.easeTo({ center: from, zoom: 16, duration: 500 })
+      else if (!result && from) m.easeTo({ center: from, zoom: 16, padding: viewPadding(bottomInset), duration: 500 })
     }, () => {})
   }, [from, to, user, follow]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!recenter || !ready.current) return
-    ready.current.then((m) => { if (user) m.easeTo({ center: user, zoom: Math.max(m.getZoom?.() ?? 16, 16), duration: 500 }) }, () => {})
+    ready.current.then((m) => { if (user) m.easeTo({ center: user, zoom: Math.max(m.getZoom?.() ?? 16, 16), padding: viewPadding(bottomInset), duration: 500 }) }, () => {})
   }, [recenter]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

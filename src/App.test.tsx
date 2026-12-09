@@ -263,4 +263,32 @@ describe('la app', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Centrar en mi posición' }))
     await waitFor(() => expect(calls.length).toBeGreaterThan(n))
   })
+
+  // Fallo real en el móvil (9 dic. 2026): con el origen escrito a mano, centrar pedía la ubicación;
+  // al fallar, el aviso sustituía al resultado y desaparecía «Empezar ruta».
+  it('si la ubicación falla al centrar, la ruta sigue a la vista y el aviso sale aparte', async () => {
+    localStorage.setItem('sombra.last', JSON.stringify({ from: { label: 'Puerta del Sol', p: [-3.7035, 40.4169] }, to: { label: 'Plaza Mayor', p: [-3.7074, 40.4155] } }))
+    geolocation(false)
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Empezar ruta' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Centrar en mi posición' }))
+    expect(await screen.findByText(/no tiene permiso para ver tu ubicación/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Empezar ruta' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('al centrar sin ubicación, pide primero la aproximada (rápida), indica que busca y va a ella', async () => {
+    localStorage.setItem('sombra.last', JSON.stringify({ from: { label: 'Puerta del Sol', p: [-3.7035, 40.4169] }, to: { label: 'Plaza Mayor', p: [-3.7074, 40.4155] } }))
+    const calls = geolocation(true, 50)
+    render(<App />)
+    await screen.findByRole('button', { name: 'Empezar ruta' })
+    const before = mapProps.last!.recenter
+    await userEvent.click(screen.getByRole('button', { name: 'Centrar en mi posición' }))
+    expect(screen.getByRole('button', { name: 'Centrar en mi posición' })).toHaveAttribute('aria-busy', 'true')
+    expect(calls[0].enableHighAccuracy).toBe(false)
+    await waitFor(() => expect(mapProps.last!.recenter).toBe(before + 1))
+    expect(mapProps.last!.user).toEqual([-3.7038, 40.4168])
+    expect(screen.getByRole('button', { name: 'Centrar en mi posición' })).toHaveAttribute('aria-busy', 'false')
+    expect(screen.getByRole('button', { name: 'Empezar ruta' })).toBeInTheDocument()
+  })
 })

@@ -145,4 +145,12 @@ describe('mapa', () => {
     rerender({ user: [-3.7, 40.41], recenter: 1 })
     await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [-3.7, 40.41] })))
   })
+
+  it('al centrar en tu posición deja margen para el buscador y el panel, para que tu punto no quede tapado', async () => {
+    vi.stubGlobal('innerWidth', 390) // móvil
+    const { rerender } = await renderMap({ user: [-3.7, 40.41] })
+    await waitFor(() => expect(maps[0]?.getLayer('route')).toBeTruthy())
+    rerender({ user: [-3.7, 40.41], recenter: 1 })
+    await waitFor(() => expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ padding: expect.objectContaining({ top: 150, bottom: 330 }) })))
+  })
 })

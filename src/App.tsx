@@ -41,6 +41,14 @@ export default function App() {
   /** Durante la ruta el mapa te sigue, salvo que lo muevas con el dedo; «Centrar» lo vuelve a activar. */
   const [tracking, setTracking] = useState(true)
   const [recenter, setRecenter] = useState(0)
+  const [centering, setCentering] = useState(false)
+  /** Aviso pequeño junto al botón de centrar: no sustituye al resultado de la ruta. */
+  const [toast, setToast] = useState<string | null>(null)
+  useEffect(() => {
+    if (!toast) return
+    const h = setTimeout(() => setToast(null), 6000)
+    return () => clearTimeout(h)
+  }, [toast])
   const [how, setHow] = useState(() => location.hash === '#como-funciona')
   const [updated, setUpdated] = useState<string | null>(null)
   const sheet = useRef<HTMLElement>(null)
@@ -128,22 +136,33 @@ export default function App() {
       <button
         aria-label={d.recenter}
         title={d.recenter}
+        aria-busy={centering}
         onClick={() => {
           setTracking(true)
+          setToast(null)
           if (user) { setRecenter((n) => n + 1); return }
-          locate()
+          if (centering) return
+          setCentering(true)
+          locate(undefined, { quick: true })
             .then((p) => { setUser(p); setRecenter((n) => n + 1) })
-            .catch((why: LocateError) => setError(why === 'denied' ? d.errors.locationDenied : why === 'timeout' ? d.errors.locationTimeout : d.errors.locationUnavailable))
+            .catch((why: LocateError) => setToast(why === 'denied' ? d.errors.recenterDenied : why === 'timeout' ? d.errors.recenterTimeout : d.errors.recenterUnavailable))
+            .finally(() => setCentering(false))
         }}
         style={{ bottom: `calc(var(--sheet-h, 0px) + 52px)` }}
         className="absolute right-3 z-10 grid size-12 place-items-center rounded-full bg-paper text-ink shadow-[0_4px_14px_rgba(34,48,59,.28)] transition-[bottom] duration-250 md:!bottom-14"
       >
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4" fill={following && tracking ? 'currentColor' : 'none'} />
+          {centering && <circle cx="12" cy="12" r="8" stroke="var(--color-sun)" strokeWidth="3" strokeDasharray="14 40" className="origin-center animate-spin motion-reduce:animate-none" />}
           <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
           <circle cx="12" cy="12" r="8" />
         </svg>
       </button>
+      {toast && (
+        <p role="status" style={{ bottom: `calc(var(--sheet-h, 0px) + 112px)` }} className="absolute right-3 z-10 max-w-[280px] rounded-xl bg-paper px-4 py-3 text-sm text-ink shadow-[0_6px_18px_rgba(34,48,59,.25)] md:!bottom-32">
+          {toast}
+        </p>
+      )}
 
       {!following && (
         <div data-top className="absolute inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-10 mx-auto max-w-[480px] md:left-4 md:mx-0 md:w-[456px]">
