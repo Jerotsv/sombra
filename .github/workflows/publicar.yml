@@ -25,8 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -39,14 +39,14 @@ jobs:
         id: mes
         run: echo "mes=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Fuentes de datos (caché de un mes)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data-raw
           key: data-raw-${{ steps.mes.outputs.mes }}
       - name: Preparar datos (Catastro, arbolado, OpenStreetMap)
         run: npm run data
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
@@ -62,4 +62,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
