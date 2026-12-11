@@ -26,3 +26,13 @@ Norma del autor para todos sus proyectos: **cada cambio va con sus tests y `npm 
 ## Commits
 
 Identidad de git: "Jerónimo Tostado" <187495925+Jerotsv@users.noreply.github.com>. Mensajes de commit en español.
+
+## Proyectos del autor (todos en GitHub, cuenta Jerotsv)
+
+Cada repositorio tiene su propio `CLAUDE.md` con sus decisiones; léelo antes de tocar nada.
+
+- `Jerotsv/Jerotsv.github.io`: el portfolio y el CV en PDF (https://jerotsv.github.io).
+- `Jerotsv/sombra`: rutas a pie por la sombra (https://jerotsv.github.io/sombra). Primer proyecto destacado.
+- `Jerotsv/toma-a-toma`: medicación familiar compartida, con Supabase y avisos en el móvil (https://jerotsv.github.io/toma-a-toma). Segundo proyecto destacado.
+
+Normas comunes: el autor habla español y tiene perfil UX/UI (explica en lenguaje claro y en español, propón opciones antes de algo grande); cada cambio va con sus tests y CI no publica si fallan; nunca datos personales (teléfono, dirección) ni claves secretas en el código o en el chat.
