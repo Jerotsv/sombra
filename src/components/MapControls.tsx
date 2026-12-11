@@ -44,11 +44,15 @@ export default function MapControls({ d, threeD, onThreeD, centering, tracking, 
           <circle cx="12" cy="12" r="8" />
         </svg>
       </button>
-      {toast && (
-        <p role="status" style={{ bottom: 'calc(var(--sheet-h, 0px) + 172px)' }} className="absolute right-3 z-10 max-w-[280px] rounded-xl bg-paper px-4 py-3 text-sm text-ink shadow-[0_6px_18px_rgba(34,48,59,.25)] md:!bottom-[172px]">
-          {toast}
-        </p>
-      )}
+      {/* La zona de avisos está siempre presente (vacía si no hay aviso): si apareciera junto con el texto,
+          algunos lectores de pantalla no lo leerían. */}
+      <div role="status" aria-label={d.notice}>
+        {toast && (
+          <p style={{ bottom: 'calc(var(--sheet-h, 0px) + 172px)' }} className="absolute right-3 z-10 max-w-[280px] rounded-xl bg-paper px-4 py-3 text-sm text-ink shadow-[0_6px_18px_rgba(34,48,59,.25)] md:!bottom-[172px]">
+            {toast}
+          </p>
+        )}
+      </div>
     </>
   )
 }

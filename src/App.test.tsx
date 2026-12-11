@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { RouteRequest, RouteResult, TimeOption } from './lib/engine'
+import { deviceIn } from './test/deviceZone'
 
 // El mapa (WebGL) y el worker no existen en jsdom: se sustituyen por versiones simples.
 // Último estado que la app le pasó al mapa (para comprobar el seguimiento al andar).
@@ -53,6 +54,9 @@ function geolocation(ok: boolean | { precise: true | number; approx: true | numb
   return calls
 }
 
+/** La zona de avisos del panel (el mapa tiene la suya, para los avisos de «Centrar»). */
+const panelStatus = () => within(screen.getByRole('region', { name: 'Sombra' })).getByRole('status')
+
 async function chooseDestination(text = 'Retiro') {
   const user = userEvent.setup()
   await user.type(screen.getByRole('combobox', { name: 'Destino' }), text)
@@ -98,7 +102,7 @@ describe('la app', () => {
     await user.click(screen.getByRole('button', { name: 'Máxima sombra' }))
     await waitFor(() => expect(requestRoute.mock.calls.at(-1)![0].mode).toBe('max'))
     fireEvent.change(screen.getByLabelText('Elegir fecha y hora'), { target: { value: '2027-07-15T18:00' } })
-    await waitFor(() => expect(requestRoute.mock.calls.at(-1)![0].time).toBe(new Date('2027-07-15T18:00').getTime()))
+    await waitFor(() => expect(requestRoute.mock.calls.at(-1)![0].time).toBe(Date.parse('2027-07-15T18:00:00+02:00')))
   })
 
   it('si no hay permiso de ubicación, lo explica y deja escribir el origen', async () => {
@@ -139,7 +143,7 @@ describe('la app', () => {
   it('mientras busca la ubicación lo indica, y al encontrarla quita cualquier aviso', async () => {
     geolocation(true, 50)
     render(<App />)
-    expect(screen.getByRole('status')).toHaveTextContent('Buscando tu ubicación…')
+    expect(panelStatus()).toHaveTextContent('Buscando tu ubicación…')
     await waitFor(() => expect(screen.queryAllByText('Buscando tu ubicación…')).toHaveLength(0))
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -316,7 +320,7 @@ describe('la app', () => {
     it('si empiezas lejos de la ruta, el mapa enseña la ruta y te sigue cuando llegas a ella', async () => {
       const { walk } = await startWalking()
       walk(at(-3.6, 40.43)) // a varios kilómetros (p. ej. en casa)
-      expect(screen.getByRole('status')).toHaveTextContent('Estás a 8,8 km de la ruta')
+      expect(panelStatus()).toHaveTextContent('Estás a 8,8 km de la ruta')
       expect(screen.queryByText('Te has salido de la ruta')).toBeNull()
       expect(mapProps.last).toMatchObject({ follow: false, far: true, navigating: true })
       walk(at(-3.7030, 40.4152)) // ya en el camino
@@ -418,6 +422,8 @@ describe('la app', () => {
     expect(await screen.findByRole('button', { name: 'Empezar ruta' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Centrar en mi posición' }))
     expect(await screen.findByText(/no tiene permiso para ver tu ubicación/)).toBeInTheDocument()
+    // Dentro de la zona de avisos del mapa, que ya estaba antes: así los lectores de pantalla lo leen.
+    expect(screen.getByRole('status', { name: 'Avisos' })).toHaveTextContent(/no tiene permiso/)
     expect(screen.getByRole('button', { name: 'Empezar ruta' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -513,5 +519,82 @@ describe('revisión: fallos corregidos', () => {
     expect(document.querySelector('main')).toHaveAttribute('inert')
     await userEvent.keyboard('{Escape}')
     expect(document.querySelector('main')).not.toHaveAttribute('inert')
+  })
+})
+
+describe('revisión de calidad (11 dic. 2026)', () => {
+  it('los avisos de «Centrar» salen en una zona de avisos que está siempre presente', () => {
+    geolocation(true)
+    render(<App />)
+    expect(screen.getByRole('status', { name: 'Avisos' })).toBeEmptyDOMElement()
+  })
+
+  it('una última ruta guardada con un formato roto no rompe la app al abrir', async () => {
+    localStorage.setItem('sombra.last', JSON.stringify({ from: { label: 'Sol', p: 'roto' }, to: { label: 7, p: [1] } }))
+    geolocation(true)
+    render(<App />)
+    expect(screen.getByRole('combobox', { name: 'Origen' })).toHaveValue('Mi ubicación')
+    expect(screen.getByRole('combobox', { name: 'Destino' })).toHaveValue('')
+    expect(await screen.findByText('Elige origen y destino')).toBeInTheDocument()
+  })
+
+  it('sin geolocalización en el navegador, «Empezar ruta» avisa en vez de romper la app', async () => {
+    localStorage.setItem('sombra.last', JSON.stringify({ from: { label: 'Puerta del Sol', p: [-3.7035, 40.4169] }, to: { label: 'Plaza Mayor', p: [-3.7074, 40.4155] } }))
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: undefined })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Empezar ruta' }))
+    expect(screen.getByRole('button', { name: 'Terminar' })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Avisos' })).toHaveTextContent('Tu móvil no está dando la ubicación')
+  })
+})
+
+// Las horas son las del sitio de la ruta (Madrid), no las del móvil: alguien en Nueva York o Tokio
+// que elige las 18:30 quiere las 18:30 de Madrid.
+describe.each(['America/New_York', 'Asia/Tokyo'])('con el móvil en %s', (device) => {
+  deviceIn(device)
+
+  it('las 18:30 elegidas son las de Madrid, y lo dice junto a la hora', async () => {
+    geolocation(true)
+    render(<App />)
+    await chooseDestination()
+    await waitFor(() => expect(requestRoute).toHaveBeenCalled())
+    expect(screen.getByText('Hora de Madrid')).toBeInTheDocument()
+    expect(screen.getByLabelText('Elegir fecha y hora')).toHaveAccessibleDescription('Hora de Madrid')
+    fireEvent.change(screen.getByLabelText('Elegir fecha y hora'), { target: { value: '2027-07-15T18:30' } })
+    await waitFor(() => expect(requestRoute.mock.calls.at(-1)![0].time).toBe(Date.parse('2027-07-15T18:30:00+02:00')))
+  })
+
+  it('en invierno de Madrid ofrece julio, y «Probar el 15 de julio» es el 15 de julio en Madrid', async () => {
+    geolocation(true)
+    render(<App />)
+    await chooseDestination()
+    // 1 de enero a las 00:30 en Madrid: en Nueva York aún es 31 de diciembre.
+    fireEvent.change(screen.getByLabelText('Elegir fecha y hora'), { target: { value: '2030-01-01T00:30' } })
+    await waitFor(() => expect(requestRoute.mock.calls.at(-1)![0].time).toBe(Date.parse('2030-01-01T00:30:00+01:00')))
+    await userEvent.click(await screen.findByRole('button', { name: 'Probar el 15 de julio' }))
+    await waitFor(() => expect(requestRoute.mock.calls.at(-1)![0].time).toBe(Date.parse('2030-07-15T00:30:00+02:00')))
+    expect(screen.getByLabelText('Elegir fecha y hora')).toHaveValue('2030-07-15T00:30')
+  })
+
+  it('las otras horas se enseñan en la hora de Madrid', async () => {
+    geolocation(true)
+    render(<App />)
+    await chooseDestination()
+    fireEvent.change(screen.getByLabelText('Elegir fecha y hora'), { target: { value: '2027-07-15T18:30' } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver otras horas' }))
+    expect(await screen.findByRole('button', { name: 'Salir a las 19:00: 80 % a la sombra' })).toBeInTheDocument()
+  })
+})
+
+describe('con el móvil en España', () => {
+  deviceIn('Europe/Madrid')
+
+  it('no añade ningún aviso de zona horaria', async () => {
+    geolocation(true)
+    render(<App />)
+    await chooseDestination()
+    await waitFor(() => expect(requestRoute).toHaveBeenCalled())
+    expect(screen.queryByText('Hora de Madrid')).toBeNull()
+    expect(screen.getByLabelText('Elegir fecha y hora')).not.toHaveAttribute('aria-describedby')
   })
 })

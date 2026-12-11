@@ -53,7 +53,13 @@ export function useNavigation({ active, result, to, onPosition, onArrive, onGpsE
       setHeading(Math.round(smooth))
     }
     const stopCompass = watchCompass((deg) => { compassAt = Date.now(); push(deg) })
-    const id = navigator.geolocation.watchPosition(
+    // Sin geolocalización en el navegador (p. ej. una página sin HTTPS) se avisa en vez de romper la app.
+    const geo = typeof navigator !== 'undefined' ? navigator.geolocation : undefined
+    if (!geo) {
+      live.current.onGpsError('unavailable')
+      return () => { stopCompass(); stopAwake() }
+    }
+    const id = geo.watchPosition(
       (pos) => {
         const here: LngLat = [pos.coords.longitude, pos.coords.latitude]
         const { result: r, to: dest } = live.current
@@ -71,7 +77,7 @@ export function useNavigation({ active, result, to, onPosition, onArrive, onGpsE
       (e) => { if (e.code !== 3) live.current.onGpsError(e.code === 1 ? 'denied' : 'unavailable') },
       { enableHighAccuracy: true },
     )
-    return () => { stopCompass(); stopAwake(); navigator.geolocation.clearWatch(id) }
+    return () => { stopCompass(); stopAwake(); geo.clearWatch(id) }
   }, [active, reset])
 
   return {

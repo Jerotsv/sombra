@@ -401,7 +401,7 @@ describe('gestos y limpieza', () => {
 
   it('los créditos citan el Ayuntamiento con su portal de datos', async () => {
     const { ATTRIBUTION } = await import('./MapView')
-    expect(ATTRIBUTION).toContain('© Dirección General del Catastro')
+    expect(ATTRIBUTION).toContain('Datos transformados de la D. G. del Catastro')
     expect(ATTRIBUTION).toContain('Ayuntamiento de Madrid – datos.madrid.es')
   })
 })

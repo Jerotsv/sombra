@@ -142,4 +142,15 @@ Repaso de todo el código antes de darlo por terminado. Lo que cambió y por qu�
 | Datos mensuales | Descargas con reintentos y sin archivos a medias; si alguna fuente llega con menos de la mitad de lo normal, no se publica | Mejor seguir con los datos del mes anterior que publicar un Madrid sin árboles |
 | Revisión automática | ESLint (TypeScript y reglas de los hooks de React) y comprobación de tipos en GitHub Actions; Dependabot avisa de versiones nuevas una vez al mes | Errores que los tests no ven |
 | Dependencias | Vite, Vitest y React tienen versiones mayores nuevas; no se actualizan en esta revisión | Cambiar de versión mayor es un trabajo aparte, con sus propias pruebas |
+| Municipios vecinos (11 dic. 2026) | Las teselas de Madrid solo se usan si al menos un 30 % de la zona tiene edificios o árboles; si no, se usa OpenStreetMap como fuera de Madrid | Las teselas llevan también las calles de Pozuelo, Alcobendas, Leganés…, sin edificios: allí la ruta salía «Datos completos» y casi toda al sol |
+| Sin conexión (11 dic. 2026) | Si no llega ni el índice de Madrid, el error es «No se han podido descargar los datos» | Antes se intentaba Overpass y se decía que OpenStreetMap estaba saturado |
 | Tareas programadas | GitHub desactiva el «cron» mensual si el repositorio pasa 60 días sin cambios: se reactiva en Actions | Si no, los datos dejan de actualizarse sin avisar |
+
+## Hora del sitio de la ruta (11 dic. 2026)
+
+- Las fechas y horas son las **del sitio de la ruta, no las del móvil**. Antes, alguien en Nueva York que elegía las 18:30 calculaba las 18:30 de Nueva York (00:30 en Madrid: de noche, sin sombra).
+- La zona sale de `zoneAt(lng, lat)` en `src/lib/zone.ts`: `Europe/Madrid` (península, Baleares, Ceuta y Melilla) o `Atlantic/Canary` (Canarias, una hora menos). Decide el origen; si no hay, el destino; si no, tu posición; si no, Madrid. Para una ruta en otro país bastaría con añadir su zona ahí.
+- Se aplica al selector de fecha y hora, a «¿A qué hora salgo?», al aviso de invierno y a «Probar el 15 de julio». «Ahora» sigue siendo el instante actual, enseñado en la hora del sitio.
+- Cambio de hora: si la hora no existe (las 02:30 del día de primavera) pasa a las 03:30, como el reloj; si se repite (otoño), se toma la primera.
+- Si el móvil marca otra hora que el sitio, junto al selector sale «Hora de Madrid» / «Madrid time» (o «Hora de Canarias»). En España no sale nada.
+- Sin dependencias nuevas: se hace con `Intl.DateTimeFormat` y su `timeZone`.

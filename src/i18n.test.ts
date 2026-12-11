@@ -30,6 +30,11 @@ describe('textos ES/EN', () => {
     expect(t.en.km(1.25)).toBe('1.3 km')
   })
 
+  it('el porcentaje se escribe como en cada idioma: «75 %» en español, «75%» en inglés (también en el panel plegado)', () => {
+    expect(t.es.summary(75, '9 min')).toBe(`${t.es.pct(75)} a la sombra · 9 min`)
+    expect(t.en.summary(75, '9 min')).toBe(`${t.en.pct(75)} in the shade · 9 min`)
+  })
+
   it('hay un mensaje para cada error del motor', () => {
     for (const code of ['no-streets', 'no-route', 'locationDenied', 'locationUnavailable', 'locationTimeout', 'generic']) {
       expect(t.es.errors).toHaveProperty(code)

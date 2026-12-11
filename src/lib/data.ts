@@ -45,17 +45,25 @@ function loadTile(key: string): Promise<Tile> {
 }
 const KINDS = ['footway', 'residential', 'tertiary', 'primary']
 
-export async function madridFeatures(bbox: BBox): Promise<{ buildings: RawBuilding[]; trees: RawTree[]; ways: Way[]; fountains: LngLat[]; covered: number; total: number }> {
+/**
+ * Lo que hay de Madrid en la zona. `covered`: teselas que existen; `built`: las que traen edificios
+ * o árboles (las de los municipios de alrededor, como Pozuelo o Alcobendas, solo traen calles);
+ * `total`: teselas de la zona; `indexed`: false si no se pudo descargar el índice (p. ej. sin conexión).
+ */
+export interface MadridArea { buildings: RawBuilding[]; trees: RawTree[]; ways: Way[]; fountains: LngLat[]; covered: number; built: number; total: number; indexed: boolean }
+
+export async function madridFeatures(bbox: BBox): Promise<MadridArea> {
   const idx = await madridIndex()
   const buildings: RawBuilding[] = []
   const trees: RawTree[] = []
   const ways: Way[] = []
   const fountains: LngLat[] = []
-  if (!idx) return { buildings, trees, ways, fountains, covered: 0, total: 1 }
+  if (!idx) return { buildings, trees, ways, fountains, covered: 0, built: 0, total: 1, indexed: false }
   const have = new Set(idx.tiles)
   const i0 = Math.floor(bbox[0] / idx.cell), i1 = Math.floor(bbox[2] / idx.cell)
   const j0 = Math.floor(bbox[1] / idx.cell), j1 = Math.floor(bbox[3] / idx.cell)
   let covered = 0
+  let built = 0
   let total = 0
   const jobs: Promise<void>[] = []
   for (let i = i0; i <= i1; i++) {
@@ -66,6 +74,7 @@ export async function madridFeatures(bbox: BBox): Promise<{ buildings: RawBuildi
       covered++
       jobs.push(loadTile(key).then((t) => {
         const ox = i * idx.cell, oy = j * idx.cell, u = idx.unit
+        if (t.b.length || t.t.length) built++
         for (const rec of t.b) {
           const ring: LngLat[] = []
           for (let k = 1; k + 1 < rec.length; k += 2) ring.push([ox + rec[k] * u, oy + rec[k + 1] * u])
@@ -89,7 +98,7 @@ export async function madridFeatures(bbox: BBox): Promise<{ buildings: RawBuildi
     }
   }
   await Promise.all(jobs)
-  return { buildings, trees, ways, fountains, covered, total }
+  return { buildings, trees, ways, fountains, covered, built, total, indexed: true }
 }
 
 // ---------- Fuera de Madrid: OpenStreetMap (Overpass), en beta ----------

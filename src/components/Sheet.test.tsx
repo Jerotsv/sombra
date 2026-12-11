@@ -227,8 +227,16 @@ describe('panel inferior', () => {
     expect(onReroute).toHaveBeenCalled()
   })
 
+  it('si el móvil está en otra zona horaria, dice de qué hora se habla junto al selector', () => {
+    setup({ zoneHint: 'Hora de Canarias' })
+    expect(screen.getByLabelText('Elegir fecha y hora')).toHaveAccessibleDescription('Hora de Canarias')
+    cleanup()
+    setup({ zoneHint: null })
+    expect(screen.queryByText(/^Hora de/)).toBeNull()
+  })
+
   describe('¿A qué hora salgo?', () => {
-    const at = (hhmm: string) => Date.parse(`2027-07-15T${hhmm}:00`)
+    const at = (hhmm: string) => Date.parse(`2027-07-15T${hhmm}:00+02:00`) // hora de Madrid
     const opt = (hhmm: string, shadePct: number, sunUp = true) => ({ time: at(hhmm), shadePct, length: 1400, sunUp })
     // La ruta elegida (a las 18:30) va un 80 % a la sombra.
     const times = [opt('19:00', 78), opt('19:30', 88), opt('20:00', 92), opt('22:30', 100, false)]
@@ -239,6 +247,11 @@ describe('panel inferior', () => {
       expect(screen.getByText('Si sales a las 20:00, irás un 92 % a la sombra.')).toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: 'Salir a las 20:00' }))
       expect(onPickTime).toHaveBeenCalledWith(at('20:00'))
+    })
+
+    it('en una ruta en Canarias, las horas son las de Canarias (una menos)', () => {
+      setup({ times, zone: 'Atlantic/Canary' })
+      expect(screen.getByText('Si sales a las 19:00, irás un 92 % a la sombra.')).toBeInTheDocument()
     })
 
     it('si no gana claramente, no sugiere nada', () => {

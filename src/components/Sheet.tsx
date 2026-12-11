@@ -14,6 +14,10 @@ interface Props {
   hasDestination: boolean
   timeChoice: TimeChoice
   customTime: string
+  /** Zona horaria de la ruta: las horas se enseñan en ella. */
+  zone?: string
+  /** «Hora de Madrid»: solo si el móvil está en otra zona horaria. */
+  zoneHint?: string | null
   mode: Mode
   result: RouteResult | null
   loading: boolean
@@ -167,7 +171,7 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
             </NavPanel>
           ) : (
             <>
-              <TimeChips d={d} choice={p.timeChoice} value={p.customTime} onTime={p.onTime} onCustomTime={p.onCustomTime} />
+              <TimeChips d={d} choice={p.timeChoice} value={p.customTime} hint={p.zoneHint ?? null} onTime={p.onTime} onCustomTime={p.onCustomTime} />
               <ModePicker d={d} mode={p.mode} onMode={p.onMode} />
               {state.view === 'error' ? (
                 <p role="alert" className="py-2 text-[15px] text-on-slate">{state.text}</p>
@@ -176,7 +180,7 @@ const Sheet = forwardRef<HTMLElement, Props>(function Sheet(p, ref) {
               ) : state.view === 'empty' ? (
                 <Welcome d={d} />
               ) : (
-                <RouteSummary d={d} result={state.result} times={p.times} showWinterHint={p.showWinterHint} onPickTime={p.onPickTime} onTryJuly={p.onTryJuly}>
+                <RouteSummary d={d} result={state.result} times={p.times} zone={p.zone} showWinterHint={p.showWinterHint} onPickTime={p.onPickTime} onTryJuly={p.onTryJuly}>
                   <PrimaryButton ref={primary} onClick={p.onStart}>{d.start}</PrimaryButton>
                 </RouteSummary>
               )}
@@ -208,7 +212,7 @@ const chip = (on: boolean) =>
  * «Ahora» o una fecha y hora. El campo de fecha espera a que se deje de escribir para recalcular;
  * al salir del campo, se aplica ya.
  */
-function TimeChips({ d, choice, value, onTime, onCustomTime }: { d: Dict; choice: TimeChoice; value: string; onTime: (c: TimeChoice) => void; onCustomTime: (v: string) => void }) {
+function TimeChips({ d, choice, value, hint, onTime, onCustomTime }: { d: Dict; choice: TimeChoice; value: string; hint: string | null; onTime: (c: TimeChoice) => void; onCustomTime: (v: string) => void }) {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -229,9 +233,12 @@ function TimeChips({ d, choice, value, onTime, onCustomTime }: { d: Dict; choice
             pending.current = setTimeout(() => commit(v), TIME_INPUT_WAIT_MS)
           }}
           onBlur={() => { if (pending.current) commit(draft) }}
+          aria-describedby={hint ? 'zone-hint' : undefined}
           className="w-[150px] bg-transparent text-sm [color-scheme:dark] focus:outline-none"
         />
       </label>
+      {/* Solo si el móvil está en otra zona horaria: la hora es la del sitio de la ruta. */}
+      {hint && <span id="zone-hint" className="shrink-0 self-center text-[13px] whitespace-nowrap text-mist">{hint}</span>}
     </div>
   )
 }
@@ -271,10 +278,10 @@ function Welcome({ d }: { d: Dict }) {
   )
 }
 
-interface SummaryProps { d: Dict; result: RouteResult; times?: TimeOption[] | null; showWinterHint: boolean; onPickTime?: (t: number) => void; onTryJuly: () => void; children: ReactNode }
+interface SummaryProps { d: Dict; result: RouteResult; times?: TimeOption[] | null; zone?: string; showWinterHint: boolean; onPickTime?: (t: number) => void; onTryJuly: () => void; children: ReactNode }
 
 /** La ruta calculada: sombra, tiempo, comparación con la más corta, hora de salida, fuentes y «Empezar». */
-function RouteSummary({ d, result, times, showWinterHint, onPickTime, onTryJuly, children }: SummaryProps) {
+function RouteSummary({ d, result, times, zone, showWinterHint, onPickTime, onTryJuly, children }: SummaryProps) {
   // Minutos al sol que te ahorras frente a la más corta.
   const sunMin = Math.round(((100 - result.shortShadePct) / 100) * result.shortLength / WALK_M_PER_MIN - ((100 - result.shadePct) / 100) * result.length / WALK_M_PER_MIN)
   return (
@@ -302,7 +309,7 @@ function RouteSummary({ d, result, times, showWinterHint, onPickTime, onTryJuly,
         </div>
       )}
       {result.sunUp && times && times.length > 0 && (
-        <WhenToLeave d={d} current={result.shadePct} times={times} onPick={(t) => onPickTime?.(t)} />
+        <WhenToLeave d={d} current={result.shadePct} times={times} zone={zone} onPick={(t) => onPickTime?.(t)} />
       )}
       {result.fountains.length > 0 && (
         <p className="flex items-center gap-2 text-[13px] text-mist">

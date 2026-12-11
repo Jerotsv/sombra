@@ -6,16 +6,26 @@
 
 | Fuente | Qué aporta | Licencia y atribución |
 | --- | --- | --- |
-| [Catastro INSPIRE, Buildings](https://www.catastro.hacienda.gob.es/webinspire/index.html), municipio 28900 (Madrid) | Huella de cada parte de edificio y número de plantas sobre rasante | Uso libre con atribución: «© Dirección General del Catastro» |
+| [Catastro INSPIRE, Buildings](https://www.catastro.hacienda.gob.es/webinspire/index.html), municipio 28900 (Madrid) | Huella de cada parte de edificio y número de plantas sobre rasante | Licencia de acceso y uso INSPIRE de la DG del Catastro (v1.0, 2016): se permite el uso público de información transformada; no se redistribuyen los originales. Atribución: «Información transformada a partir de datos de la Dirección General del Catastro». |
 | [Arbolado en parques y zonas verdes de Madrid](https://datos.madrid.es/) (dataset 300761) | Posición, altura y perímetro del tronco de unos 785.000 árboles | CC BY 4.0: «Fuente: Ayuntamiento de Madrid – datos.madrid.es» |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright), extracto de Geofabrik para la Comunidad de Madrid | Calles y caminos peatonales | ODbL: «© colaboradores de OpenStreetMap» |
 | [OpenFreeMap](https://openfreemap.org) | Mapa base (teselas vectoriales) | © OpenMapTiles, datos de OpenStreetMap |
 | [Photon](https://photon.komoot.io) | Búsqueda de direcciones (en tiempo real) | Datos de OpenStreetMap |
 | [Nominatim](https://nominatim.org) | Búsqueda de respaldo si Photon tarda más de 2,5 s, y dirección de «Mi ubicación» | Datos de OpenStreetMap |
 
+El extracto de OpenStreetMap se recorta con un rectángulo alrededor del municipio, así que las teselas llevan también las calles de los municipios vecinos (Pozuelo, Alcobendas, Leganés…), sin edificios ni árboles. Por eso la app solo usa las teselas si al menos un 30 % de la zona de la ruta tiene edificios o árboles; si no, la trata como fuera de Madrid.
+
 Fuera de Madrid (beta), las calles, los edificios, los árboles y las fuentes se piden al momento a [Overpass](https://overpass-api.de) (OpenStreetMap, ODbL). La altura de cada edificio sale de `height` o `building:levels`; si no hay, se estima con la mediana de los de alrededor. La app lo indica con «Datos estimados (beta)».
 
 Las fuentes de agua potable de Madrid (`amenity=drinking_water`) salen del mismo extracto de OpenStreetMap que las calles y van en las teselas (campo `f`).
+
+## Licencia de las teselas publicadas
+
+Las teselas que se publican en https://jerotsv.github.io/sombra/data/madrid/ son una base de datos colectiva. La licencia MIT del código no se aplica a ellas.
+
+- `w` (calles) y `f` (fuentes): derivados de OpenStreetMap. © colaboradores de OpenStreetMap, disponibles bajo la Open Database License (ODbL) 1.0 (https://opendatacommons.org/licenses/odbl/1-0/). Se generan con `scripts/datos-madrid.mjs`.
+- `b` (edificios): información transformada a partir de datos de la Dirección General del Catastro. No es cartografía ni información catastral oficial y no tiene valor fehaciente.
+- `t` (árboles): origen de los datos: Ayuntamiento de Madrid – datos.madrid.es (CC BY 4.0). Datos modificados (solo árboles de 2 m o más; copa estimada).
 
 ## Transformaciones
 

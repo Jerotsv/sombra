@@ -23,7 +23,12 @@ function barrio() {
   return ts
 }
 
-function serve(ts: TileSet, overpass?: () => Response) {
+/**
+ * Sirve las teselas del barrio y, alrededor, teselas de relleno. Por defecto el relleno es Madrid
+ * (con un árbol de 0 m, que no da sombra); con streetsOnly son como las de los municipios de
+ * alrededor de Madrid, que solo traen calles.
+ */
+function serve(ts: TileSet, overpass?: () => Response, { streetsOnly = false } = {}) {
   const files = ts.files('2026-12-09')
   const keys = new Set(JSON.parse(files['index.json']).tiles as string[])
   // Para que la zona cuente como «datos completos», todas las teselas alrededor existen (vacías si hace falta).
@@ -34,7 +39,7 @@ function serve(ts: TileSet, overpass?: () => Response) {
     const name = url.split('/').pop()!
     if (name === 'index.json') return new Response(index)
     if (files[name]) return new Response(files[name])
-    if (keys.has(name.replace('.json', ''))) return new Response('{"b":[],"t":[],"w":[]}')
+    if (keys.has(name.replace('.json', ''))) return new Response(streetsOnly ? '{"b":[],"t":[],"w":[]}' : '{"b":[],"t":[[0,0,0,0]],"w":[]}')
     return new Response('', { status: 404 })
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -175,6 +180,24 @@ describe('motor completo', () => {
     const req = { from: W2, to: E2, mode: 'balanced' as const }
     await Promise.all([computeRoute({ ...req, time: NOON_JULY }, SHADE), computeRoute({ ...req, time: NOON_JULY + 3600e3 }, SHADE)])
     expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('overpass')).length).toBe(1)
+  })
+
+  // Fallo visto en los datos (dic. 2026): las teselas de Madrid llevan también las calles de Pozuelo,
+  // Alcobendas, Leganés…, sin edificios ni árboles. Allí la ruta salía «Datos completos» y casi toda al sol.
+  it('en los municipios de alrededor (teselas solo con calles) no usa los datos de Madrid, sino OpenStreetMap', async () => {
+    const fetchMock = serve(barrio(), () => new Response(JSON.stringify({ elements: [
+      { type: 'way', id: 1, nodes: [1, 2], tags: { highway: 'footway' }, geometry: [{ lon: W[0], lat: W[1] }, { lon: E[0], lat: E[1] }] },
+    ] })), { streetsOnly: true })
+    const { computeRoute } = await engine()
+    const r = await computeRoute({ from: W, to: E, time: NOON_JULY, mode: 'balanced' }, SHADE)
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('overpass'))).toBe(true)
+    expect(r.quality).not.toBe('full')
+  })
+
+  it('sin conexión (ni el índice de Madrid llega) dice que falla la red, no que OpenStreetMap está saturado', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
+    const { computeRoute } = await engine()
+    await expect(computeRoute({ from: W, to: E, time: NOON_JULY, mode: 'balanced' }, SHADE)).rejects.toThrow('network')
   })
 
   it('sin calles cerca da el error «no-streets»', async () => {

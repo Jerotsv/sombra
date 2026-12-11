@@ -7,7 +7,7 @@ import { bestTime, STEP_MIN } from '../lib/when'
  * «¿A qué hora salgo?»: si salir más tarde da claramente más sombra, lo sugiere en una línea.
  * «Ver otras horas» abre las barras: cada media hora, tocas una y se calcula la ruta a esa hora.
  */
-export default function WhenToLeave({ d, current, times, onPick }: { d: Dict; current: number; times: TimeOption[]; onPick: (t: number) => void }) {
+export default function WhenToLeave({ d, current, times, zone, onPick }: { d: Dict; current: number; times: TimeOption[]; zone?: string; onPick: (t: number) => void }) {
   const [open, setOpen] = useState(false)
   const best = bestTime(current, times)
   const day = times.filter((o) => o.sunUp)
@@ -17,8 +17,8 @@ export default function WhenToLeave({ d, current, times, onPick }: { d: Dict; cu
     <div className="flex flex-col gap-2">
       {best && (
         <div className="rounded-xl border border-slate-line px-3.5 py-3">
-          <p className="text-[15px]">{d.whenSuggest(d.clock(best.time), best.shadePct)}</p>
-          <button onClick={() => onPick(best.time)} className="min-h-11 text-[15px] font-bold text-sun">{d.leaveAt(d.clock(best.time))}</button>
+          <p className="text-[15px]">{d.whenSuggest(d.clock(best.time, zone), best.shadePct)}</p>
+          <button onClick={() => onPick(best.time)} className="min-h-11 text-[15px] font-bold text-sun">{d.leaveAt(d.clock(best.time, zone))}</button>
         </div>
       )}
       {day.length > 0 && (
@@ -28,9 +28,9 @@ export default function WhenToLeave({ d, current, times, onPick }: { d: Dict; cu
       )}
       {open && (
         <div role="group" aria-label={d.shadeByTime} className="flex items-end gap-1.5">
-          <TimeBar d={d} label={d.clock(start)} pct={current} kind="current" aria={d.timeBar(d.clock(start), current)} />
+          <TimeBar d={d} label={d.clock(start, zone)} pct={current} kind="current" aria={d.timeBar(d.clock(start, zone), current)} />
           {day.map((o) => (
-            <TimeBar key={o.time} d={d} label={d.clock(o.time)} pct={o.shadePct} kind={best && o.time === best.time ? 'best' : 'other'} aria={d.timeBar(d.clock(o.time), o.shadePct)} onClick={() => onPick(o.time)} />
+            <TimeBar key={o.time} d={d} label={d.clock(o.time, zone)} pct={o.shadePct} kind={best && o.time === best.time ? 'best' : 'other'} aria={d.timeBar(d.clock(o.time, zone), o.shadePct)} onClick={() => onPick(o.time)} />
           ))}
         </div>
       )}

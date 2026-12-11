@@ -5,10 +5,21 @@ import userEvent from '@testing-library/user-event'
 import HowItWorks from './HowItWorks'
 
 describe('Cómo funciona', () => {
+  it.each(['es', 'en'] as const)('la privacidad dice quién es el responsable, qué sale del móvil y dónde reclamar (%s)', (lang) => {
+    const { container } = render(<HowItWorks lang={lang} updated={null} onClose={vi.fn()} />)
+    const text = container.textContent ?? ''
+    expect(text).toContain('jeronimotsv@gmail.com')
+    expect(text).toMatch(/Nominatim/)
+    expect(text).toMatch(lang === 'es' ? /coordenadas aproximadas/ : /approximate coordinates/)
+    expect(text).toMatch(/6\.1\.f/)
+    expect(text).toContain('aepd.es')
+    expect(text).not.toMatch(/no quién eres|not who you are/)
+  })
+
   it.each(['es', 'en'] as const)('incluye todas las atribuciones obligatorias (%s)', (lang) => {
     const { container } = render(<HowItWorks lang={lang} updated="2026-12-09" onClose={vi.fn()} />)
     const text = container.textContent ?? ''
-    expect(text).toContain('© Dirección General del Catastro')
+    expect(text).toMatch(lang === 'es' ? /transformada a partir de datos de la DG del Catastro/ : /Transformed from Dirección General del Catastro data/)
     expect(text).toContain('Ayuntamiento de Madrid – datos.madrid.es')
     expect(text).toMatch(/OpenStreetMap/)
     expect(text).toMatch(/ODbL/)

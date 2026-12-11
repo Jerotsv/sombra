@@ -91,7 +91,8 @@ function beamImage(): ImageData | null {
 }
 
 /** Créditos de los datos propios, con la redacción que piden sus licencias. */
-export const ATTRIBUTION = '© Dirección General del Catastro · Ayuntamiento de Madrid – datos.madrid.es'
+// Catastro: su licencia exige decir que la información está transformada (no es información catastral oficial).
+export const ATTRIBUTION = 'Datos transformados de la D. G. del Catastro · Ayuntamiento de Madrid – datos.madrid.es'
 
 /** Encuadra la ruta entera en la parte visible del mapa (encima del panel de esa altura). */
 function fitRoute(m: maplibregl.Map, r: RouteResult, inset: number) {

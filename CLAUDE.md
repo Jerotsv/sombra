@@ -16,12 +16,13 @@ Web app (PWA) que calcula rutas a pie por la sombra según la fecha y la hora. E
 
 Norma del autor para todos sus proyectos: **cada cambio va con sus tests y `npm test` debe pasar antes de subir**. GitHub Actions los ejecuta antes de preparar los datos y publicar; si fallan, no se publica. Si arreglas un fallo, añade primero el test que lo reproduce.
 
-- Lógica (Node): `src/lib/*.test.ts` (sol, sombras, ruta, geometría, carga de teselas y la consulta a OpenStreetMap fuera de Madrid, con `fetch` simulado; durante la ruta: brújula `heading`, salirse y llegar `nav`, pantalla encendida `wakelock`; la mejor hora para salir `when`). `engine.integration.test.ts` prueba el motor entero con un barrio de mentira.
+- Lógica (Node): `src/lib/*.test.ts` (sol, sombras, ruta, geometría, carga de teselas y la consulta a OpenStreetMap fuera de Madrid, con `fetch` simulado; durante la ruta: brújula `heading`, salirse y llegar `nav`, pantalla encendida `wakelock`; la mejor hora para salir `when`; la zona horaria de la ruta `zone`). Hooks: `src/hooks/*.test.tsx`. `engine.integration.test.ts` prueba el motor entero con un barrio de mentira.
 - Script de datos: la lógica está en `scripts/datos-lib.mjs` y se prueba en `scripts/datos-lib.test.mjs`. `datos-madrid.mjs` solo descarga y escribe.
 - Interfaz (jsdom, con `// @vitest-environment jsdom` al principio del archivo): `src/components/*.test.tsx` y `src/App.test.tsx`. El mapa y el worker se sustituyen por versiones simples.
 - Estructura de la interfaz: `App.tsx` solo une piezas. La lógica con estado está en `src/hooks/` (`useMyLocation` ubicación, `useRoute` ruta y otras horas, `useDepartureTime` hora de salida, `useNavigation` durante la ruta, `useStoredState` lo que se recuerda, `usePageState` «Cómo funciona», tema y avisos). Lo que enseña el panel sale de `sheetState()` en `Sheet.tsx`, una función sin efectos que se prueba sola.
 - Los errores se guardan como código (`no-route`, `too-far`…) y se traducen al mostrarlos con `errorText()` de `i18n.ts`.
 - `src/test/setup.ts`: Node 26 tapa el `localStorage` de jsdom; por eso se usa uno en memoria.
+- Zona horaria: las horas son las del sitio de la ruta (`src/lib/zone.ts`, ver `docs/decisiones.md`), nunca las del móvil. No uses `getHours`, `getMonth`, `new Date(texto)` ni `toLocale…` sin `timeZone` para horas que ve el usuario. `deviceIn(zona)` de `src/test/deviceZone.ts` pone el «móvil» en otra zona (Nueva York, Tokio) para probarlo; los tests de horas usan instantes con desfase explícito (`+02:00`) para pasar igual en GitHub Actions (UTC).
 
 ## Commits
 

@@ -15,11 +15,23 @@ import { useMyLocation } from './hooks/useMyLocation'
 import { useDepartureTimes, useRoute } from './hooks/useRoute'
 import { useDepartureTime } from './hooks/useDepartureTime'
 import { useNavigation } from './hooks/useNavigation'
+import { isWinter, nextJuly, routeZone, zoneDiffers } from './lib/zone'
 
 const LAST_KEY = 'sombra.last'
 const langCodec: Codec<Lang> = { read: (raw) => (raw === 'es' || raw === 'en' ? raw : undefined), write: (v) => v }
-/** El mes de la hora elegida está en invierno (nov.–feb.): se sugiere probar julio. */
-const isWinter = (ms: number) => { const m = new Date(ms).getMonth(); return m <= 1 || m >= 10 }
+/**
+ * Un origen o destino guardado, solo si tiene la forma esperada: un dato roto (o de otra versión de la app)
+ * no debe romperla al abrir.
+ */
+export function storedPoint(v: unknown): Point | null {
+  if (!v || typeof v !== 'object') return null
+  const { label, p, mine } = v as Record<string, unknown>
+  if (typeof label !== 'string') return null
+  if (p === null) return { label, p: null, ...(mine === true ? { mine: true } : {}) }
+  if (Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number' && Number.isFinite(n))) return { label, p: [p[0], p[1]] }
+  return null
+}
+
 
 export default function App() {
   const [lang, setLang] = useStoredState<Lang>('sombra.lang', initialLang(), langCodec)
@@ -27,12 +39,14 @@ export default function App() {
   const myLocation = (): Point => ({ label: d.myLocation, p: null, mine: true })
   // Última ruta (sin «Mi ubicación», que no se guarda): solo al abrir.
   const [from, setFrom] = useState<Point>(() => {
-    const last = readStored<{ from?: Point } | null>(LAST_KEY, null)
-    return last?.from && !last.from.mine ? last.from : myLocation()
+    const last = storedPoint(readStored<{ from?: unknown } | null>(LAST_KEY, null)?.from)
+    return last && !last.mine ? last : myLocation()
   })
-  const [to, setTo] = useState<Point>(() => readStored<{ to?: Point } | null>(LAST_KEY, null)?.to ?? { label: '', p: null })
+  const [to, setTo] = useState<Point>(() => {
+    const last = storedPoint(readStored<{ to?: unknown } | null>(LAST_KEY, null)?.to)
+    return last && !last.mine ? last : { label: '', p: null }
+  })
   const [mode, setMode] = useState<Mode>('balanced')
-  const when = useDepartureTime()
   const scheme = useColorScheme()
   const [threeD, setThreeD] = useStoredState('sombra.3d', false, flag)
   const [how, openHow] = useHashPage('#como-funciona')
@@ -42,6 +56,9 @@ export default function App() {
   const loc = useMyLocation(!!from.mine, lang, () => setFrom({ label: '', p: null }))
   const fromP = from.mine ? loc.user : from.p
   const toP = to.p
+  // Las horas son las del sitio de la ruta (origen; si no, destino; si no, tu posición; si no, Madrid), no las del móvil.
+  const zone = routeZone(fromP, toP, loc.user)
+  const when = useDepartureTime(zone)
 
   const [following, setFollowing] = useState(false)
   /** Durante la ruta el mapa te sigue, salvo que lo muevas con el dedo; «Centrar» lo vuelve a activar. */
@@ -122,12 +139,8 @@ export default function App() {
       .finally(() => setCentering(false))
   }
 
-  const tryJuly = () => {
-    const dt = new Date(when.time())
-    dt.setMonth(6, 15)
-    if (dt.getTime() < Date.now()) dt.setFullYear(dt.getFullYear() + 1)
-    when.chooseAt(dt.getTime())
-  }
+  // El 15 de julio a la misma hora del sitio de la ruta (si ya ha pasado, el del año que viene).
+  const tryJuly = () => when.chooseAt(nextJuly(when.time(), zone))
 
   // Sin origen o destino, el error que importa es el de la ubicación; con los dos, el de la ruta.
   const error = errorText(d, routable ? route.error : loc.error)
@@ -174,12 +187,14 @@ export default function App() {
           hasDestination={routable}
           timeChoice={when.choice}
           customTime={when.custom}
+          zone={zone}
+          zoneHint={zoneDiffers(when.time(), zone) ? d.zoneTime(zone) : null}
           mode={mode}
           result={result}
           loading={route.loading}
           error={error}
           following={following}
-          showWinterHint={!!result && result.sunUp && isWinter(when.time())}
+          showWinterHint={!!result && result.sunUp && isWinter(when.time(), zone)}
           times={times}
           onPickTime={when.chooseAt}
           locating={loc.locating}

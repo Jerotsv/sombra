@@ -1,4 +1,12 @@
+import { CANARY_ZONE, DEFAULT_ZONE } from './lib/zone'
+
 export type Lang = 'es' | 'en'
+
+/** El nombre corto de una zona para el aviso junto a la hora: «Madrid», «Canarias»… */
+function place(zone: string, canary: string): string {
+  if (zone === CANARY_ZONE) return canary
+  return (zone.split('/').pop() ?? zone).replace(/_/g, ' ')
+}
 
 /** Distancia redondeada: de 50 en 50 m y, desde 1 km, en km con un decimal (980 m → «1 km»). */
 function away(m: number, locale: string): string {
@@ -23,6 +31,7 @@ export const t = {
     expand: 'Mostrar panel',
     summary: (pct: number, time: string) => `${pct} % a la sombra · ${time}`,
     recenter: 'Centrar en mi posición',
+    notice: 'Avisos',
     view3d: 'Vista 3D de los edificios',
     pickTime: 'Elegir fecha y hora',
     modes: { short: 'Más corta', balanced: 'Equilibrada', max: 'Máxima sombra' },
@@ -34,7 +43,10 @@ export const t = {
     stop: 'Terminar',
     following: 'Siguiendo tu posición',
     offRoute: 'Te has salido de la ruta',
-    clock: (t: number) => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
+    /** La hora de un instante en la zona de la ruta (no la del móvil). */
+    clock: (t: number, zone: string = DEFAULT_ZONE) => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: zone }),
+    /** Junto al selector, solo si el móvil está en otra zona: de qué hora hablamos. */
+    zoneTime: (zone: string) => `Hora de ${place(zone, 'Canarias')}`,
     whenSuggest: (time: string, pct: number) => `Si sales a las ${time}, irás un ${pct} % a la sombra.`,
     leaveAt: (time: string) => `Salir a las ${time}`,
     otherTimes: 'Ver otras horas',
@@ -49,7 +61,6 @@ export const t = {
     arrivedText: (pct: number, time: string) => `En ${time}, con un ${pct} % del camino a la sombra.`,
     quality: { full: 'Datos completos', partial: 'Datos estimados (beta)', none: 'Sin datos de edificios' },
     how: 'Cómo funciona',
-    feedback: 'Enviar sugerencia',
     calculating: 'Calculando sombras…',
     calculatingSlow: 'Descargando los edificios de la zona. Fuera de Madrid puede tardar hasta un minuto.',
     fountains: (n: number) => (n === 1 ? '1 fuente de agua potable cerca de la ruta' : `${n} fuentes de agua potable cerca de la ruta`),
@@ -98,8 +109,9 @@ export const t = {
     now: 'Now',
     collapse: 'Hide panel',
     expand: 'Show panel',
-    summary: (pct: number, time: string) => `${pct} % in the shade · ${time}`,
+    summary: (pct: number, time: string) => `${pct}% in the shade · ${time}`,
     recenter: 'Center on my position',
+    notice: 'Notices',
     view3d: '3D view of buildings',
     pickTime: 'Pick date and time',
     modes: { short: 'Shortest', balanced: 'Balanced', max: 'Most shade' },
@@ -111,7 +123,8 @@ export const t = {
     stop: 'Finish',
     following: 'Following your position',
     offRoute: 'You are off the route',
-    clock: (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+    clock: (t: number, zone: string = DEFAULT_ZONE) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: zone }),
+    zoneTime: (zone: string) => `${place(zone, 'Canary Islands')} time`,
     whenSuggest: (time: string, pct: number) => `If you leave at ${time}, ${pct}% of the way will be in the shade.`,
     leaveAt: (time: string) => `Leave at ${time}`,
     otherTimes: 'See other times',
@@ -126,7 +139,6 @@ export const t = {
     arrivedText: (pct: number, time: string) => `In ${time}, with ${pct}% of the way in the shade.`,
     quality: { full: 'Full data', partial: 'Estimated data (beta)', none: 'No building data' },
     how: 'How it works',
-    feedback: 'Send feedback',
     calculating: 'Casting shadows…',
     calculatingSlow: 'Downloading the buildings around you. Outside Madrid this can take up to a minute.',
     fountains: (n: number) => (n === 1 ? '1 drinking fountain near the route' : `${n} drinking fountains near the route`),

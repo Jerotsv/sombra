@@ -32,6 +32,13 @@ export const MAX_ROUTE_M = 8000
 export const SAME_PLACE_M = 25
 /** Si al menos esta parte de la zona tiene teselas de Madrid, se usan los datos de Madrid. */
 const MADRID_COVERAGE = 0.6
+/**
+ * …y si al menos esta parte tiene edificios o árboles. Las teselas de Madrid llevan también las calles
+ * de los municipios de alrededor (Pozuelo, Alcobendas, Leganés…), pero sin edificios ni árboles: allí
+ * la ruta salía como «Datos completos» y casi toda al sol. En Madrid ciudad la proporción no baja
+ * del 0,33 (El Pardo) y en esos municipios no pasa del 0,25 (medido con los datos de dic. 2026).
+ */
+export const MADRID_BUILT = 0.3
 /** Zonas que se guardan en memoria. */
 const MAX_AREAS = 3
 
@@ -72,12 +79,19 @@ function loadArea(bbox: BBox): Promise<Area> {
 
 async function fetchArea(key: string, bbox: BBox): Promise<Area> {
   const madrid = await madridFeatures(bbox)
-  if (madrid.covered / madrid.total >= MADRID_COVERAGE) {
+  if (madrid.covered / madrid.total >= MADRID_COVERAGE && madrid.built / madrid.total >= MADRID_BUILT) {
     // Madrid: todo viene precalculado (Catastro, arbolado del Ayuntamiento y OpenStreetMap).
     return { key, bbox, ways: madrid.ways, buildings: madrid.buildings, trees: madrid.trees, fountains: madrid.fountains, quality: 'full' }
   }
   // Resto de España (beta): todo sale de OpenStreetMap en una sola consulta.
-  const osm = await osmArea(bbox)
+  let osm
+  try {
+    osm = await osmArea(bbox)
+  } catch (e) {
+    // Sin el índice de Madrid (que se sirve desde la propia web) lo normal es que no haya conexión:
+    // se dice eso, y no que OpenStreetMap esté saturado.
+    throw madrid.indexed ? e : new Error('network')
+  }
   const quality: Quality = osm.buildings.length === 0 ? 'none' : 'partial'
   return { key, bbox, ways: osm.ways, buildings: osm.buildings, trees: osm.trees, fountains: osm.fountains, quality }
 }

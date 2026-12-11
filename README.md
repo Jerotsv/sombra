@@ -11,7 +11,7 @@ Sombra calcula el camino a pie con más sombra entre dos puntos, para la fecha y
 - **Fuentes de agua:** marcadas en el mapa, con cuántas hay cerca de la ruta.
 - **Navegación:** el mapa gira hacia donde miras, avisa si te sales de la ruta (y recalcula), te dice cuándo has llegado y mantiene la pantalla encendida.
 - **Vista 3D** opcional de los edificios.
-- **Sin servidor:** todo se calcula en el navegador. Tu ubicación no sale del dispositivo.
+- **Sin servidor:** todo se calcula en el navegador. Tu ubicación no se guarda; solo se envía, redondeada a unos 11 m, a Nominatim para saber la dirección de «Mi ubicación».
 
 ## Cómo funciona
 
